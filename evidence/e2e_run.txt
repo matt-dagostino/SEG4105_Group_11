@@ -1,0 +1,10 @@
+health 200 provider=mock status=ok
+unsupported 200 dest=helpdesk status=routed receipt=helpdesk-C-b9740037c6
+faq 200 source=F01 status=answered
+lead_final 200 case=C-9b697833b6 dest=crm status=routed remote=crm-C-9b697833b6
+unauth 403 body={'error': 'unauthorized'}
+auth 200 prev=helpdesk new=review_queue
+persisted destination=crm status=routed contact_on_file=True
+LEAD=C-9b697833b6
+SUPPORT=C-b9740037c6
+after_restart C-9b697833b6 crm routed True

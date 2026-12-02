@@ -24,9 +24,9 @@ flowchart LR
 ```
 
 ## 3. Data Flow & Execution Lifecycle
-1. **Ingestion:** Customers submit inquiries or support tickets, and incoming records/customer history are exchanged with CRM/helpdesk systems.
-2. **Processing:** Process `1.0 Triage and Answer` queries FAQ context and the LLM API to classify intent and draft a response; process `2.0 Route and Track` applies routing rules to assign qualified leads to sales or escalate tickets to support agents.
-3. **Persistence & Response:** Ticket records, routing outcomes, FAQ entries, and routing rules are persisted in data stores while responses, escalations, leads, and admin reports are delivered.
+1. **Ingestion:** Customers submit inquiries through `/ui` → `POST /api/chat` (or Phase 2 `POST /batch` fixtures).
+2. **Processing:** `cases.submit_turn` classifies via `integrations/provider.py` (mock by default, optional OpenAI), grounds approved FAQ text, collects missing lead fields across turns, and dispatches through HTTP connectors to mock CRM/helpdesk services.
+3. **Persistence & Response:** SQLite stores inquiry/dispatch plus case history, receipts and overrides. Admin UI can override destinations with `X-Admin-Token`. See [DATA.md](DATA.md).
 
 ## 4. Architecture Decision Records (ADRs)
 - **ADR-01 (Cloud-Native Web Architecture over Native Mobile / On-Premise):** SmartRoute AI is scoped as a cloud-native web platform and admin dashboard rather than on-premise deployments or native iOS/Android apps, reducing deployment overhead within the 12-week schedule and $8,500 CAD budget.

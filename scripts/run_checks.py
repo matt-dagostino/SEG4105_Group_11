@@ -32,7 +32,7 @@ def main() -> int:
 
     commands = [
         [sys.executable, "scripts/static_check.py"],
-        [sys.executable, "-m", "unittest", "-v", "tests.test_pipeline"],
+        [sys.executable, "-m", "unittest", "-v", "tests.test_pipeline", "tests.test_app"],
     ]
 
     overall = 0

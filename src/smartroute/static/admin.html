@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SmartRoute AI — Admin</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="brand">SmartRoute AI</p>
+      <h1>Administrator</h1>
+    </div>
+    <nav>
+      <a href="/ui">Customer</a>
+      <a href="/admin">Admin</a>
+      <span id="providerBadge" class="badge">provider…</span>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <label>Admin token
+        <input id="token" type="password" placeholder="X-Admin-Token" />
+      </label>
+      <button id="refreshBtn" type="button">Refresh cases</button>
+      <div id="caseList" class="list"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Case detail</h2>
+      <pre id="detail">Select a case.</pre>
+      <form id="overrideForm" class="override">
+        <h3>Override route / take over</h3>
+        <input type="hidden" id="overrideCase" />
+        <label>New destination
+          <select id="newDestination">
+            <option value="crm">crm</option>
+            <option value="helpdesk">helpdesk</option>
+            <option value="review_queue">review_queue (take over)</option>
+          </select>
+        </label>
+        <label>Reason
+          <input id="reason" required placeholder="Why override?" />
+        </label>
+        <label>Actor
+          <input id="actor" value="admin@smartroute.local" required />
+        </label>
+        <button type="submit">Apply override</button>
+      </form>
+      <pre id="overrideResult"></pre>
+    </section>
+  </main>
+
+  <script src="/static/admin.js"></script>
+</body>
+</html>

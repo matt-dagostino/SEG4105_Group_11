@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SmartRoute AI — Customer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="brand">SmartRoute AI</p>
+      <h1>Customer inquiry</h1>
+    </div>
+    <nav>
+      <a href="/ui">Customer</a>
+      <a href="/admin">Admin</a>
+      <span id="providerBadge" class="badge">provider…</span>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <p class="lede">Ask a support question or start a sales conversation. Incomplete leads stay on one case ID until qualification finishes.</p>
+      <form id="chatForm">
+        <label>Message
+          <textarea id="message" rows="4" required placeholder="e.g. Book a demo for our team"></textarea>
+        </label>
+        <div class="grid">
+          <label>Budget <input id="budget" type="number" min="1" placeholder="optional" /></label>
+          <label>Company size <input id="company_size" type="number" min="1" placeholder="optional" /></label>
+          <label>Urgency <input id="urgency" type="text" placeholder="optional" /></label>
+          <label>Contact email <input id="contact" type="email" placeholder="optional" /></label>
+        </div>
+        <input type="hidden" id="case_id" />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Case</h2>
+      <pre id="caseView">No case yet.</pre>
+      <h2>Conversation</h2>
+      <div id="thread" class="thread"></div>
+    </section>
+  </main>
+
+  <script src="/static/customer.js"></script>
+</body>
+</html>

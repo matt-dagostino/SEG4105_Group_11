@@ -39,7 +39,11 @@ env/
 # Local SQLite demo/test databases (Compose volume or host path)
 *.db
 data/*.db
+data/mock-*.db
 /data/
+
+# Local env (keep .env.example)
+.env
 
 # .NET / C# / C++ build outputs
 bin/

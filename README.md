@@ -2,141 +2,90 @@
 
 SmartRoute AI is a cloud-based customer-support and lead-routing platform for B2B service teams (SEG4105 Group 11, Fall 2026).
 
-This repository’s **Phase 2 demonstration** is a reproducible Docker Compose ETL/routing slice: synthetic inquiries are classified with a **mock LLM adapter** (no provider keys), grounded against an approved FAQ seed, persisted in SQLite, and routed to mock CRM / helpdesk / review destinations.
+The Docker Compose demo is **keyless by default** (`PROVIDER_MODE=mock`): customers chat in the UI, FAQs are grounded from approved material, sales leads are qualified across turns, and CRM/helpdesk handoffs hit local mock HTTP connectors with persisted receipts. Optional OpenAI classification uses `PROVIDER_MODE=openai` plus `OPENAI_API_KEY` in `.env`.
 
-## Phase 2 quick start (Docker Compose)
-
-Host requirement: Docker Desktop with Compose. No API keys.
+## One-command demo
 
 ```powershell
-# 1) Build and start the app (migrations + FAQ seed on startup)
-docker compose up -d --build app
+docker compose up -d --build
+```
 
-# 2) Seed the six synthetic fixtures through the public API
+Then open:
+
+* Customer UI: http://localhost:8080/ui
+* Admin UI: http://localhost:8080/admin (token default `smartroute-admin-demo`)
+* Health: http://localhost:8080/health (`provider_mode` visible)
+
+First-time only: install/start Docker Desktop. Optional: copy `.env.example` → `.env`.
+
+### Useful Compose commands
+
+```powershell
+# Seed Phase 2 fixtures through the public API (idempotent upsert)
 docker compose --profile demo run --rm seed
 
-# 3) Static analysis + dynamic tests (isolated temp DBs inside the check container)
+# Static analysis + unit/integration tests inside a container
 docker compose --profile check run --rm check
 
-# 4) Monte Carlo schedule simulation (seed 4105, 10_000 trials)
+# Monte Carlo schedule simulation (Phase 2 entry point preserved)
 docker compose --profile simulate run --rm simulate
 
-# 5) View one persisted case (qualified CRM lead Q02)
-curl http://localhost:8080/inquiries/Q02
+# Isolated clean-start project (does not reuse default volume name binding across -p)
+docker compose -p smartroute-clean up -d --build
 
-# 6) Full joined report
-curl http://localhost:8080/report
+# Stop demo stack (omit -v to preserve the demo DB volume across restarts)
+docker compose down
 
-# 7) Shutdown (removes the isolated demo DB volume)
-docker compose --profile demo --profile check --profile simulate down -v
+# Stop and delete demo volume only when you intend a wipe
+docker compose down -v
 ```
 
-Validate Compose config without starting containers:
+## Feature map (repo reality)
 
-```powershell
-docker compose config
-```
-
-### Local (without Docker)
-
-```powershell
-$env:PYTHONPATH="src"
-python scripts/run_pipeline.py --db data/smartroute.db --out evidence/routes.txt
-python scripts/run_checks.py
-python scripts/simulate.py --out evidence/simulation.txt
-python -m smartroute.api
-```
-
-## Inquiry flow (team code)
-
-One customer inquiry enters at `POST /inquiries` (`src/smartroute/api.py`) or via the fixture batch (`POST /batch` / `scripts/run_pipeline.py`).
-
-| Stage | Module | What happens |
+| Feature | Path | Status |
 | --- | --- | --- |
-| Extract | `src/smartroute/pipeline.py` | Read stable `id` + `message` (and optional lead fields). Reject blank/duplicate batch keys. |
-| Classify | `src/smartroute/integrations/mock_llm.py` | Deterministic token adapter at the LLM boundary (mocked; no keys). |
-| Ground | `src/smartroute/routing.py` | Match approved FAQ phrase → verbatim F01 answer, no dispatch. |
-| Qualify / route | `src/smartroute/routing.py` | Complete sales profile → `crm`; incomplete sales → `review_queue`; other support → `helpdesk`; mixed/absent → `review_queue`. |
-| Load | `src/smartroute/pipeline.py` + `migrations/001_initial.sql` | Upsert `inquiry`, replace `dispatch` in one SQLite transaction. Contact/PII is not persisted. |
-| Consume | `GET /inquiries/{id}`, `GET /report` | Join inquiry + FAQ + dispatch. |
+| Batch ETL + fixtures | `src/smartroute/pipeline.py` | working |
+| Multi-turn intake / qualification | `src/smartroute/cases.py`, `POST /api/chat` | working |
+| FAQ answer + source | `routing.py` + `cases.py` | working |
+| Provider adapter (mock/openai) | `integrations/provider.py` | working (mock default) |
+| Mock CRM/helpdesk HTTP + retry | `connectors.py`, `mock_connectors_server.py` | working |
+| Admin UI + token auth + override | `static/admin.*`, `api.py` | working |
+| Customer UI | `static/customer.*` | working |
+| Schedule simulation | `scripts/simulate.py` | working |
+| Live holdout accuracy / uptime SLOs | — | not measured here |
 
-**Where the full product still stops:** live LLM classification, vector FAQ retrieval, acknowledged external CRM/helpdesk webhooks, and the admin dashboard are out of this local slice (see evaluation gaps below).
+## Inquiry flows
 
-## Synthetic fixtures (`data/fixtures.json`)
+1. **Approved FAQ** — customer asks a refund-policy question → verbatim approved answer with `source: F01`, no dispatch.
+2. **Unsupported support** — SSO/password failure with no FAQ match → helpdesk mock receipt.
+3. **Sales qualification** — “Book a demo” without fields → same `case_id` stays `qualifying` while budget, company size, urgency, and contact are collected → CRM mock receipt when complete.
+4. **Ambiguous** — no sales/support tokens → `review_queue`.
+5. **Admin override** — authorized `X-Admin-Token` changes destination; unauthorized requests return 403. Actor, timestamp, previous/new assignment, and reason persist.
 
-| ID | Scenario | Expected persisted state |
-| --- | --- | --- |
-| Q01 | Approved FAQ answer | `intent=support`, `faq_id=F01`, no dispatch, approved answer text |
-| Q02 | Qualified CRM lead | `intent=sales`, `destination=crm` |
-| Q03 | Incomplete lead (pricing, no fields) | `intent=sales`, `destination=review_queue` |
-| Q04 | Unsupported support question | `intent=support`, `destination=helpdesk` |
-| Q05 | Mixed-intent inquiry | `intent=review`, `destination=review_queue` |
-| Q06 | Ambiguous / no tokens | `intent=review`, `destination=review_queue` |
+**Batch vs chat:** Phase 2 fixture ETL still maps incomplete sales (Q03) to `review_queue` in one shot. Chat deliberately keeps the case open for multi-turn qualification instead.
 
-Assumptions (companion coursework files were not in the repo or Downloads): FAQ phrase/answer for F01, exact fixture wording, and token lists were synthesized from Phase 2 §§12–14 so that the documented Q01–Q06 outcomes hold.
+## 3-minute demo (qualified lead + unsupported FAQ)
 
-## Schedule simulation
+1. `docker compose up -d --build` and wait until `docker compose ps` shows `app` healthy.
+2. Open http://localhost:8080/ui. Confirm badge `provider: mock`.
+3. **Unsupported FAQ:** send `My SSO login keeps failing after the last password reset`. Expect helpdesk status + receipt. Open Admin → paste token → refresh → open the case.
+4. **Qualified lead:** new browser load of `/ui` (clears case). Send `Book a demo for our team`, then in following turns enter budget `25000`, company size `120`, urgency `this quarter`, contact `lead@example.com` (fields or message text). Expect CRM route + remote id.
+5. In Admin, override the helpdesk case to `review_queue` with a reason. Optionally retry with a wrong token and confirm 403 in the override result panel.
+6. `docker compose restart app` then open the same case id — it still exists on volume `smartroute-demo-data`.
 
-```powershell
-docker compose --profile simulate run --rm simulate
-```
+## Verification vs full-product metrics
 
-- Parallel activities **C** (classifier), **D** (FAQ ingestion) and **E** (lead qualification) all follow **B**; integration **F** starts at `max(finish_C, finish_D, finish_E)`.
-- Project finish date is the finish of **I** (fixes and handoff).
-- Observed percentiles (seed `4105`, 10_000 triangular trials) match the Phase 2 reference: **By W12 3.25%**, **P50 13.52**, **P80 14.26**, **P90 14.65** weeks. Compare `evidence/simulation.txt` to `evidence/simulation_baseline.txt`. Duration ranges are planning assumptions.
-
-## What ran through team code vs mocked
-
-| Path | Team code | Mocked / out of slice |
-| --- | --- | --- |
-| HTTP entry, ETL, SQLite schema, routing rules, tests, Compose demo | Yes | — |
-| Intent classification | Adapter interface in-repo | Deterministic mock (no provider keys) |
-| CRM / helpdesk handoff | Destination row + local receipt helper | No live vendor REST calls |
-| Monte Carlo `scripts/simulate.py` | Coursework schedule tool (separate from runtime routing) | — |
-| >92% holdout accuracy, live latency/uptime, dashboard UX | — | Still required for full-product evaluation |
-
-## Requirement → evidence
-
-| Requirement | Evidence |
+| Evidence in this repo | Not claimed / still pending |
 | --- | --- |
-| FAQ grounded answer (Q01) | `tests/test_pipeline.py::test_grounded_faq_answer`; `GET /inquiries/Q01` |
-| Qualified CRM lead (Q02) | `test_dispatch_destinations`; `GET /inquiries/Q02` |
-| Incomplete lead (Q03) | same → `review_queue` |
-| Unsupported support (Q04) | same → `helpdesk` |
-| Mixed / ambiguous (Q05/Q06) | same → `review_queue` |
-| Replay creates no duplicate dispatch | `test_replay_is_idempotent` (five dispatch rows) |
-| Revised input clears obsolete CRM dispatch | `test_revised_input_clears_obsolete_dispatch` |
-| Invalid batch rolls back | `test_duplicate_id_rolls_back_batch` |
-| FK integrity | `test_orphan_dispatch_violates_foreign_key` |
-| Contact not persisted | `test_data_minimization_excludes_contact` |
-| Static analysis | `scripts/static_check.py` → `evidence/checks.txt` |
-| Schedule model | `scripts/simulate.py` → `evidence/simulation.txt` |
-
-## 90-second class demo script
-
-1. `docker compose up -d --build app` — show `/health` (`mock_llm: true`).
-2. `docker compose --profile demo run --rm seed` — six fixtures loaded via `POST /batch`.
-3. `curl http://localhost:8080/inquiries/Q01` — approved refund answer, no destination.
-4. `curl http://localhost:8080/inquiries/Q02` — sales → `crm`.
-5. `docker compose --profile check run --rm check` — 8 tests + static scan green.
-6. Optional: `docker compose --profile simulate run --rm simulate` — W12 hit rate ~3.25%.
-7. `docker compose down -v` — tear down; no customer data or secrets in the tree.
-
-## Target performance benchmarks (full product)
-
-* Response latency: < 3.0 s average per interaction
-* Intent classification accuracy: > 92% on a labelled holdout
-* Routing turnaround: < 30 s
-* System uptime: 99.5% across web endpoints during evaluation
-
-## Team
-
-* Matteo Dagostino · Lauren Hong · Devon Knight · Linden Sheehy · Valeriy Popov
+| Offline fixtures + chat scenarios in `tests/` | >92% labelled holdout accuracy |
+| Deterministic FAQ grounding on seed F01 | Broad hallucination audit set |
+| Mock handoff receipts + retry idempotency | Live CRM/helpdesk vendor latency |
+| Compose healthchecks | 99.5% evaluation-window uptime |
+| Keyless mock provider | Paid OpenAI path (optional; needs key) |
 
 ## Documentation
 
+* [Data model / ERD / pipeline](docs/DATA.md)
 * [Software Components](docs/COMPONENTS.md)
 * [System Architecture](docs/ARCHITECTURE.md)
 * [Development Methodology](docs/METHODOLOGY.md)
-
-Historical Node placeholder: `server.js` (superseded as the container entrypoint by `python -m smartroute.api`).

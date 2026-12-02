@@ -72,12 +72,24 @@ def parse_raw_inquiry(item: dict[str, Any]) -> RawInquiry:
 
 
 def seed_faqs(conn: sqlite3.Connection, faqs: Iterable[FaqEntry]) -> None:
+    columns = {
+        row["name"]
+        for row in conn.execute("PRAGMA table_info(faq)").fetchall()
+    }
     for faq in faqs:
-        conn.execute(
-            "INSERT INTO faq(faq_id, answer) VALUES (?, ?) "
-            "ON CONFLICT(faq_id) DO UPDATE SET answer = excluded.answer",
-            (faq.faq_id, faq.answer),
-        )
+        if "phrase" in columns:
+            conn.execute(
+                "INSERT INTO faq(faq_id, answer, phrase) VALUES (?, ?, ?) "
+                "ON CONFLICT(faq_id) DO UPDATE SET "
+                "answer = excluded.answer, phrase = excluded.phrase",
+                (faq.faq_id, faq.answer, faq.phrase),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO faq(faq_id, answer) VALUES (?, ?) "
+                "ON CONFLICT(faq_id) DO UPDATE SET answer = excluded.answer",
+                (faq.faq_id, faq.answer),
+            )
     conn.commit()
 
 

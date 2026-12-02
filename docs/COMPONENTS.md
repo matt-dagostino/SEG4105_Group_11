@@ -1,15 +1,20 @@
 # Software Components
 
 ## 1. Component Inventory
-| Component/Module | Directory / File Path | Primary Responsibility | Key Dependencies |
-| --- | --- | --- | --- |
-| Intent Classification Engine | `/src/agents/triage` | Classifies incoming inquiries into customer support tickets or sales lead inquiries and routes flows | LLM Provider API (OpenAI / Anthropic) |
-| RAG Knowledge Agent | `/src/agents/rag` | Retrieves relevant FAQ/documentation context and generates grounded answers | Vector Database (Pinecone / pgvector), FAQ Knowledge Base, LLM Provider API |
-| Lead Qualification Agent | `/src/agents/qualification` | Conducts conversational qualification to capture budget, urgency, company size, and contact details | LLM Provider API, CRM / Helpdesk APIs |
-| Routing & Ticket Tracker | `/src/routing` | Applies routing rules, tracks ticket/lead outcomes, and manages escalations | Ticket Log, Routing Rules store, CRM / Helpdesk APIs |
-| CRM & Helpdesk Connectors | `/src/integrations` | Synchronizes tickets, lead records, customer history, and webhooks with external platforms | Zendesk/Jira REST APIs, Salesforce/HubSpot REST APIs |
-| Admin & Escalation Dashboard | `/src/dashboard` | Provides live chat monitoring, classification review, manual overrides, and reporting | Backend APIs, Ticket Log, FAQ Knowledge Base, Routing Rules |
+| Component/Module | Directory / File Path | Primary Responsibility | Key Dependencies | Status |
+| --- | --- | --- | --- | --- |
+| HTTP API + static UI | `src/smartroute/api.py`, `src/smartroute/static/` | Customer chat, admin dashboard, Phase 2 batch routes | SQLite, provider, connectors | working |
+| Multi-turn intake | `src/smartroute/cases.py` | Case IDs, qualification turns, overrides, receipts | routing, provider, connectors | working |
+| Intent + FAQ retrieval | `src/smartroute/integrations/provider.py`, `routing.py`, `mock_llm.py` | Classify and ground against approved FAQ seed | `PROVIDER_MODE`, optional `OPENAI_API_KEY` | working (mock default) |
+| Batch ETL slice | `src/smartroute/pipeline.py` | Fixture extract/transform/load/consume | SQLite migrations | working |
+| CRM/helpdesk connectors | `src/smartroute/integrations/connectors.py` | Outbound HTTP handoff + retry | `CRM_URL`, `HELPDESK_URL` | working |
+| Mock CRM/helpdesk | `integrations/mock_connectors_server.py` | Idempotent local destination receipts | Compose services | working |
+| Schedule simulation | `scripts/simulate.py` | Monte Carlo coursework model | stdlib | working |
+| Admin auth | `api.py` `X-Admin-Token` / `ADMIN_TOKEN` | Authorize override and case listing | env config | working |
 
 ## 2. External Interfaces & APIs
-- **Input Interfaces:** Customer inquiries and support tickets, admin FAQ/routing rule updates, CRM/helpdesk webhooks and customer history queries.
-- **Output Interfaces:** Customer replies and status updates, qualified leads and escalated tickets, CRM/helpdesk ticket/lead record updates, and admin performance reports.
+- **Customer:** `GET /ui`, `POST /api/chat`, `GET /api/cases/{id}`
+- **Admin:** `GET /admin`, `GET /api/admin/cases`, `POST /api/admin/cases/{id}/override` (token required)
+- **Phase 2 ETL:** `POST /inquiries`, `POST /batch`, `GET /inquiries/{id}`, `GET /report`
+- **Mocks:** `mock-crm:8091/records`, `mock-helpdesk:8092/records`
+- **Health:** `GET /health` exposes `provider_mode`

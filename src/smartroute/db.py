@@ -25,10 +25,26 @@ def connect(
 
 
 def migrate(conn: sqlite3.Connection) -> None:
-    """Apply ordered SQL migrations. Safe to re-run."""
+    """Apply ordered SQL migrations once each. Safe to re-run."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        "id TEXT PRIMARY KEY NOT NULL, "
+        "applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    )
     for sql_file in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        migration_id = sql_file.name
+        already = conn.execute(
+            "SELECT 1 FROM schema_migrations WHERE id = ?",
+            (migration_id,),
+        ).fetchone()
+        if already:
+            continue
         script = sql_file.read_text(encoding="utf-8")
         conn.executescript(script)
+        conn.execute(
+            "INSERT INTO schema_migrations(id) VALUES (?)",
+            (migration_id,),
+        )
     conn.commit()
 
 

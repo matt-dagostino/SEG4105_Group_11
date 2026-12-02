@@ -1,13 +1,18 @@
-SmartRoute Phase 2 checks @ 2026-12-02T05:24:08Z
+SmartRoute Phase 2 checks @ 2026-12-02T05:28:33Z
 python=3.12.16 (main, Nov 24 2026, 05:00:06) [GCC 14.2.0]
 
 $ /usr/local/bin/python scripts/static_check.py
 scanned src/smartroute/pipeline.py
+scanned src/smartroute/cases.py
 scanned scripts/simulate.py
-OK: 2 modules scanned, zero findings
+OK: 3 modules scanned, zero findings
 exit=0
 
-$ /usr/local/bin/python -m unittest -v tests.test_pipeline
+$ /usr/local/bin/python -m unittest -v tests.test_pipeline tests.test_app
+[crm] 127.0.0.1 "POST /records HTTP/1.1" 503 -
+[crm] 127.0.0.1 "POST /records HTTP/1.1" 200 -
+[crm] 127.0.0.1 "GET /records/C-3a54820d7b HTTP/1.1" 200 -
+[crm] 127.0.0.1 "GET /records HTTP/1.1" 200 -
 test_data_minimization_excludes_contact (tests.test_pipeline.PipelineTestCase.test_data_minimization_excludes_contact) ... ok
 test_dispatch_destinations (tests.test_pipeline.PipelineTestCase.test_dispatch_destinations) ... ok
 test_duplicate_id_rolls_back_batch (tests.test_pipeline.PipelineTestCase.test_duplicate_id_rolls_back_batch) ... ok
@@ -16,9 +21,16 @@ test_intent_labels_match_fixtures (tests.test_pipeline.PipelineTestCase.test_int
 test_orphan_dispatch_violates_foreign_key (tests.test_pipeline.PipelineTestCase.test_orphan_dispatch_violates_foreign_key) ... ok
 test_replay_is_idempotent (tests.test_pipeline.PipelineTestCase.test_replay_is_idempotent) ... ok
 test_revised_input_clears_obsolete_dispatch (tests.test_pipeline.PipelineTestCase.test_revised_input_clears_obsolete_dispatch) ... ok
+test_ambiguous_goes_review (tests.test_app.AppFeatureTestCase.test_ambiguous_goes_review) ... ok
+test_faq_answer_includes_source (tests.test_app.AppFeatureTestCase.test_faq_answer_includes_source) ... ok
+test_multi_turn_sales_qualification (tests.test_app.AppFeatureTestCase.test_multi_turn_sales_qualification) ... ok
+test_override_requires_persistence (tests.test_app.AppFeatureTestCase.test_override_requires_persistence) ... ok
+test_unsupported_support_goes_helpdesk (tests.test_app.AppFeatureTestCase.test_unsupported_support_goes_helpdesk) ... ok
+test_admin_token_gate (tests.test_app.AuthApiTestCase.test_admin_token_gate) ... ok
+test_retry_after_lost_ack_single_remote_record (tests.test_app.ConnectorRetryTestCase.test_retry_after_lost_ack_single_remote_record) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.390s
+Ran 15 tests in 2.363s
 
 OK
 exit=0

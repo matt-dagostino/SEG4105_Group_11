@@ -10,7 +10,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     FIXTURES_PATH=/app/data/fixtures.json \
     FAQ_PATH=/app/data/faq_seed.json \
     HOST=0.0.0.0 \
-    PORT=8080
+    PORT=8080 \
+    PROVIDER_MODE=mock \
+    ADMIN_TOKEN=smartroute-admin-demo
 
 COPY src ./src
 COPY data ./data

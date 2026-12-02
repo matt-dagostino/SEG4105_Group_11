@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = [
     ROOT / "src" / "smartroute" / "pipeline.py",
+    ROOT / "src" / "smartroute" / "cases.py",
     ROOT / "scripts" / "simulate.py",
 ]
 

@@ -1,13 +1,14 @@
 """
-Public HTTP entry point for the Phase 2 routing slice.
+Public HTTP entry point for SmartRoute AI.
 
-Replaces the Node placeholder as the container CMD while preserving port 8080.
-No provider keys are required; classification uses the mock LLM adapter.
+Preserves Phase 2 batch ETL routes and adds multi-turn chat, admin override,
+static UI, and provider-mode visibility. Default demo is keyless (PROVIDER_MODE=mock).
 """
 
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,29 +17,33 @@ from typing import Any
 from urllib.parse import urlparse
 
 from smartroute import __version__
+from smartroute.cases import get_case_detail, list_cases, override_route, submit_turn
 from smartroute.db import DEFAULT_DB_PATH, connect, migrate
+from smartroute.integrations.provider import active_provider_mode
 from smartroute.pipeline import (
     PipelineError,
+    consume,
     format_report,
     get_case,
     load_faq_seed,
     load_fixtures,
     parse_raw_inquiry,
     process_batch,
-    consume,
     seed_faqs,
 )
+from smartroute.redact import redact_text
 
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8080"))
 FIXTURES_PATH = Path(os.environ.get("FIXTURES_PATH", "data/fixtures.json"))
 FAQ_PATH = Path(os.environ.get("FAQ_PATH", "data/faq_seed.json"))
 DB_PATH = Path(os.environ.get("DATABASE_PATH", str(DEFAULT_DB_PATH)))
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "smartroute-admin-demo")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 class AppState:
     def __init__(self) -> None:
-        # ThreadingHTTPServer serves requests on worker threads.
         self.lock = threading.RLock()
         self.conn = connect(DB_PATH, check_same_thread=False)
         migrate(self.conn)
@@ -64,11 +69,20 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
     server_version = f"SmartRouteAI/{__version__}"
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        print(f"[http] {self.address_string()} {fmt % args}")
+        print(f"[http] {self.address_string()} {redact_text(fmt % args)}")
 
-    def _send(self, code: int, payload: dict[str, Any] | str, content_type: str = "application/json") -> None:
-        body = payload if isinstance(payload, str) else json.dumps(payload, indent=2)
-        data = body.encode("utf-8")
+    def _send(
+        self,
+        code: int,
+        payload: dict[str, Any] | str | bytes,
+        content_type: str = "application/json",
+    ) -> None:
+        if isinstance(payload, bytes):
+            data = payload
+        elif isinstance(payload, str):
+            data = payload.encode("utf-8")
+        else:
+            data = json.dumps(payload, indent=2).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", f"{content_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -82,11 +96,34 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             return {}
         return json.loads(raw.decode("utf-8"))
 
+    def _authorized(self) -> bool:
+        provided = self.headers.get("X-Admin-Token", "")
+        return bool(ADMIN_TOKEN) and provided == ADMIN_TOKEN
+
+    def _serve_static(self, relative: str) -> None:
+        target = (STATIC_DIR / relative).resolve()
+        if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
+            self._send(404, {"error": "not found"})
+            return
+        content_type = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        self._send(200, target.read_bytes(), content_type=content_type)
+
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
+        parsed = urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
         state = get_state()
 
-        if path in ("/", "/health"):
+        if path in ("/", "/ui"):
+            self._serve_static("customer.html")
+            return
+        if path == "/admin":
+            self._serve_static("admin.html")
+            return
+        if path.startswith("/static/"):
+            self._serve_static(path[len("/static/") :])
+            return
+
+        if path == "/health":
             self._send(
                 200,
                 {
@@ -94,7 +131,9 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                     "version": __version__,
                     "status": "ok",
                     "database": str(DB_PATH),
-                    "mock_llm": True,
+                    "provider_mode": active_provider_mode(),
+                    "mock_llm": active_provider_mode() == "mock",
+                    "admin_auth": "X-Admin-Token",
                 },
             )
             return
@@ -124,6 +163,38 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path.startswith("/api/cases/"):
+            case_id = path.split("/", 3)[3]
+            with state.lock:
+                detail = get_case_detail(state.conn, case_id)
+            if detail is None:
+                self._send(404, {"error": "case not found"})
+                return
+            self._send(200, detail)
+            return
+
+        if path == "/api/admin/cases":
+            if not self._authorized():
+                self._send(403, {"error": "unauthorized"})
+                return
+            with state.lock:
+                cases = list_cases(state.conn)
+            self._send(200, {"cases": cases})
+            return
+
+        if path.startswith("/api/admin/cases/"):
+            if not self._authorized():
+                self._send(403, {"error": "unauthorized"})
+                return
+            case_id = path.split("/", 4)[4]
+            with state.lock:
+                detail = get_case_detail(state.conn, case_id)
+            if detail is None:
+                self._send(404, {"error": "case not found"})
+                return
+            self._send(200, detail)
+            return
+
         self._send(404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -131,6 +202,60 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
         state = get_state()
 
         try:
+            if path == "/api/chat":
+                payload = self._read_json()
+                with state.lock:
+                    result = submit_turn(
+                        state.conn,
+                        state.faqs,
+                        message=str(payload.get("message") or ""),
+                        case_id=payload.get("case_id"),
+                        budget=payload.get("budget"),
+                        company_size=payload.get("company_size"),
+                        urgency=payload.get("urgency"),
+                        contact=payload.get("contact"),
+                        simulate_lost_ack=bool(payload.get("simulate_lost_ack")),
+                    )
+                self._send(
+                    200,
+                    {
+                        "case_id": result.case_id,
+                        "intent": result.intent,
+                        "status": result.status,
+                        "reply": result.reply,
+                        "faq_id": result.faq_id,
+                        "source": result.source,
+                        "destination": result.destination,
+                        "missing_fields": result.missing_fields,
+                        "receipt": result.receipt,
+                        "provider_mode": result.provider_mode,
+                    },
+                )
+                return
+
+            if path.startswith("/api/admin/cases/") and path.endswith("/override"):
+                if not self._authorized():
+                    self._send(403, {"error": "unauthorized"})
+                    return
+                case_id = path.split("/")[4]
+                payload = self._read_json()
+                new_destination = str(payload.get("new_destination") or "").strip()
+                reason = str(payload.get("reason") or "").strip()
+                actor = str(payload.get("actor") or "admin").strip()
+                if new_destination not in {"crm", "helpdesk", "review_queue"} or not reason:
+                    self._send(400, {"error": "new_destination and reason required"})
+                    return
+                with state.lock:
+                    result = override_route(
+                        state.conn,
+                        case_id,
+                        actor=actor,
+                        new_destination=new_destination,  # type: ignore[arg-type]
+                        reason=reason,
+                    )
+                self._send(200, result)
+                return
+
             if path == "/inquiries":
                 payload = self._read_json()
                 raw = parse_raw_inquiry(payload)
@@ -178,10 +303,16 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
         except PipelineError as exc:
             self._send(400, {"error": str(exc)})
             return
+        except KeyError:
+            self._send(404, {"error": "case not found"})
+            return
+        except ValueError as exc:
+            self._send(400, {"error": str(exc)})
+            return
         except json.JSONDecodeError:
             self._send(400, {"error": "invalid JSON"})
             return
-        except Exception as exc:  # noqa: BLE001 - surface unexpected failures to client
+        except Exception as exc:  # noqa: BLE001
             self._send(500, {"error": str(exc)})
             return
 
@@ -191,7 +322,10 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
 def main() -> None:
     get_state()
     server = ThreadingHTTPServer((HOST, PORT), SmartRouteHandler)
-    print(f"SmartRoute AI listening on {HOST}:{PORT} (db={DB_PATH})")
+    print(
+        f"SmartRoute AI listening on {HOST}:{PORT} "
+        f"(db={DB_PATH}, provider={active_provider_mode()})"
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
