@@ -2,7 +2,7 @@
 
 SmartRoute AI is a cloud-based customer-support and lead-routing platform for B2B service teams (SEG4105 Group 11, Fall 2026).
 
-The Docker Compose demo is **keyless by default** (`PROVIDER_MODE=mock`): customers chat in the UI, FAQs are grounded from approved material, sales leads are qualified across turns, and CRM/helpdesk handoffs hit local mock HTTP connectors with persisted receipts. Optional OpenAI classification uses `PROVIDER_MODE=openai` plus `OPENAI_API_KEY` in `.env`.
+The Docker Compose demo is **keyless by default** (`PROVIDER_MODE=mock`): customers chat in the UI, FAQs are grounded from an admin-managed knowledge base, sales leads are qualified across turns, and CRM/helpdesk handoffs hit local mock HTTP connectors with persisted receipts. Agents review cases, admins reply and close tickets, and approved FAQ answers can be added from the Knowledge UI. Optional OpenAI classification uses `PROVIDER_MODE=openai` plus `OPENAI_API_KEY` in `.env`.
 
 ## One-command demo
 
@@ -13,15 +13,19 @@ docker compose up -d --build
 Then open:
 
 * Chat UI: http://localhost:8080/ui
-* Cases (password-free demo reads): http://localhost:8080/cases
-* Admin UI (token only for overrides): http://localhost:8080/admin
+* Cases (password-free demo reads + filters): http://localhost:8080/cases
+* Knowledge base (add/edit FAQ answers): http://localhost:8080/knowledge
+* Admin UI (replies, status, delete, override, filters): http://localhost:8080/admin
 * Health: http://localhost:8080/health (`provider_mode`, `demo_open_case_read`)
+
+Default admin write token: `smartroute-admin-demo` (override with `ADMIN_TOKEN` in `.env`).
 
 ### Live demo messages
 
 1. `How do I reset my password?` → approved steps + `Source: Reset your password` (no case).
 2. `I forgot my password` → same FAQ via paraphrase.
-3. `Can an admin reset passwords for everyone in bulk?` → opens real `SR-####` case; open it under **Cases**.
+3. `Can an admin reset passwords for everyone in bulk?` → opens real `SR-####` case; click **Open case** for a focused case view, or browse the inbox under **Cases**.
+4. On **Knowledge**, add a custom FAQ (phrase + answer) → ask that phrase in Chat → grounded answer with your source title.
 
 First-time only: install/start Docker Desktop. Optional: copy `.env.example` → `.env`.
 
@@ -53,9 +57,12 @@ docker compose down -v
 | --- | --- | --- |
 | Batch ETL + fixtures | `src/smartroute/pipeline.py` | working |
 | Multi-turn intake / qualification | `src/smartroute/cases.py`, `POST /api/chat` | working |
-| FAQ answer + source | `routing.py` + `cases.py` | working |
+| FAQ answer + source | `routing.py` + `cases.py` + knowledge base | working |
+| Knowledge base (admin FAQ CRUD) | `knowledge.py`, `static/knowledge.*`, `/api/admin/faqs` | working |
 | Provider adapter (mock/openai) | `integrations/provider.py` | working (mock default) |
 | Mock CRM/helpdesk HTTP + retry | `connectors.py`, `mock_connectors_server.py` | working |
+| Cases UI (filters, focused Open case) | `static/cases.*` | working |
+| Admin replies / resolve / complete / delete | `cases.py`, `static/admin.*`, `api.py` | working |
 | Admin UI + token auth + override | `static/admin.*`, `api.py` | working |
 | Customer UI | `static/customer.*` | working |
 | Schedule simulation | `scripts/simulate.py` | working |
@@ -63,29 +70,33 @@ docker compose down -v
 
 ## Inquiry flows
 
-1. **Approved FAQ** — customer asks a refund-policy question → verbatim approved answer with `source: F01`, no dispatch.
-2. **Unsupported support** — SSO/password failure with no FAQ match → helpdesk mock receipt.
+1. **Approved FAQ** — customer asks a seeded or Knowledge-base question → verbatim approved answer with source title, no dispatch.
+2. **Unsupported support** — SSO/password failure with no FAQ match → helpdesk mock receipt + `SR-####` case.
 3. **Sales qualification** — “Book a demo” without fields → same `case_id` stays `qualifying` while budget, company size, urgency, and contact are collected → CRM mock receipt when complete.
 4. **Ambiguous** — no sales/support tokens → `review_queue`.
-5. **Admin override** — authorized `X-Admin-Token` changes destination; unauthorized requests return 403. Actor, timestamp, previous/new assignment, and reason persist.
+5. **Admin reply** — authorized admin posts a reply onto the case thread (`POST /api/admin/cases/{id}/reply`).
+6. **Admin lifecycle** — mark `resolved` / `completed`, or fully delete a case (token-gated).
+7. **Admin override** — authorized `X-Admin-Token` changes destination; unauthorized requests return 403. Actor, timestamp, previous/new assignment, and reason persist.
+8. **Knowledge edit** — admins add/update/delete FAQ rows (phrase, paraphrases, excludes, answer); chat reloads the in-memory knowledge set immediately.
 
 **Batch vs chat:** Phase 2 fixture ETL still maps incomplete sales (Q03) to `review_queue` in one shot. Chat deliberately keeps the case open for multi-turn qualification instead.
 
-## 3-minute demo (qualified lead + unsupported FAQ)
+## 3-minute demo (qualified lead + unsupported FAQ + knowledge)
 
 1. `docker compose up -d --build` and wait until `docker compose ps` shows `app` healthy.
 2. Open http://localhost:8080/ui. Confirm badge `provider: mock`.
-3. **Unsupported FAQ:** send `My SSO login keeps failing after the last password reset`. Expect helpdesk status + receipt. Open Admin → paste token → refresh → open the case.
+3. **Unsupported FAQ:** send `My SSO login keeps failing after the last password reset`. Expect helpdesk status + **Open case**. The focused case view shows question, routing reason, and thread.
 4. **Qualified lead:** new browser load of `/ui` (clears case). Send `Book a demo for our team`, then in following turns enter budget `25000`, company size `120`, urgency `this quarter`, contact `lead@example.com` (fields or message text). Expect CRM route + remote id.
-5. In Admin, override the helpdesk case to `review_queue` with a reason. Optionally retry with a wrong token and confirm 403 in the override result panel.
-6. `docker compose restart app` then open the same case id — it still exists on volume `smartroute-demo-data`.
+5. In **Admin**, open a case → send a reply → mark resolved or completed → filter by status. Optionally override destination with the demo token (wrong token → 403).
+6. In **Knowledge**, add an FAQ with phrase `how do i turn on my computer` and an approved answer → ask that in Chat → expect grounded answer + source.
+7. `docker compose restart app` then open the same case id / FAQ — data still exists on volume `smartroute-demo-data`.
 
 ## Verification vs full-product metrics
 
 | Evidence in this repo | Not claimed / still pending |
 | --- | --- |
 | Offline fixtures + chat scenarios in `tests/` | >92% labelled holdout accuracy |
-| Deterministic FAQ grounding on seed F01 | Broad hallucination audit set |
+| Deterministic FAQ grounding on seed + Knowledge CRUD | Broad hallucination audit set |
 | Mock handoff receipts + retry idempotency | Live CRM/helpdesk vendor latency |
 | Compose healthchecks | 99.5% evaluation-window uptime |
 | Keyless mock provider | Paid OpenAI path (optional; needs key) |
