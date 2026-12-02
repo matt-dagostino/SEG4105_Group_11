@@ -16,6 +16,11 @@ function showError(message) {
   banner.textContent = message;
 }
 
+function scrollThreadToEnd() {
+  const thread = threadEl();
+  thread.scrollTop = thread.scrollHeight;
+}
+
 function appendCustomer(text) {
   const card = document.createElement("article");
   card.className = "bubble-card customer";
@@ -24,7 +29,7 @@ function appendCustomer(text) {
     <p class="msg-body">${escapeHtml(text)}</p>
   `;
   threadEl().appendChild(card);
-  card.scrollIntoView({ block: "nearest" });
+  scrollThreadToEnd();
 }
 
 function appendAssistant(payload) {
@@ -69,7 +74,7 @@ function appendAssistant(payload) {
     ${extra}
   `;
   threadEl().appendChild(card);
-  card.scrollIntoView({ block: "nearest" });
+  scrollThreadToEnd();
 }
 
 function setPending(isPending) {

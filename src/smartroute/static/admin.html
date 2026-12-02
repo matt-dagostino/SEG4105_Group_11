@@ -12,7 +12,7 @@
       <div class="brand-block">
         <p class="brand">SmartRoute AI</p>
         <h1 class="page-title">Admin</h1>
-        <p class="page-sub">Reply to tickets, filter cases, mark them resolved or completed, delete them, or override routing. Writes need the admin token.</p>
+        <p class="page-sub">Reply, resolve, complete, delete, or override routing. Writes need the admin token.</p>
       </div>
       <nav class="nav" aria-label="Primary">
         <a href="/ui" data-nav="/ui">Chat</a>
@@ -30,7 +30,7 @@
           <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
         </div>
 
-        <label>Admin token
+        <label class="token-field">Admin token
           <input id="token" type="password" value="smartroute-admin-demo" placeholder="Required for writes" autocomplete="current-password" />
         </label>
 
@@ -74,13 +74,13 @@
           <h2>Case actions</h2>
         </div>
         <div id="detail">
-          <p class="detail-empty">Select a case to reply, update its status, delete it, or override the destination.</p>
+          <p class="detail-empty">Select a case to reply, update status, delete, or override destination.</p>
         </div>
 
         <form id="replyForm" class="admin-reply" hidden>
           <h3 class="section-label" style="margin-bottom: 0.75rem">Reply to customer</h3>
           <label>Message
-            <textarea id="replyMessage" rows="4" required placeholder="Write a reply that will appear on the case thread…"></textarea>
+            <textarea id="replyMessage" rows="4" required placeholder="Write a reply for the case thread…"></textarea>
           </label>
           <button class="btn btn-primary" type="submit">Send reply</button>
           <div id="replyResult" class="state-box" hidden style="margin-top: 0.75rem"></div>

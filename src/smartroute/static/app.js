@@ -91,7 +91,7 @@ async function loadHealth(badgeId = "providerBadge") {
     const health = await fetch("/health").then((r) => r.json());
     const badge = document.getElementById(badgeId);
     if (badge) {
-      badge.textContent = `provider: ${health.provider_mode || "mock"}`;
+      badge.textContent = health.provider_mode || "mock";
     }
     return health;
   } catch (_err) {

@@ -173,8 +173,7 @@ function renderDetail(detail) {
       return;
     }
     clearSelection();
-    const inbox = document.getElementById("caseList");
-    if (inbox) inbox.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 }
 
@@ -196,7 +195,8 @@ async function showCase(caseId, { scrollRow = true, focus = false } = {}) {
     }
     renderDetail(payload);
     if (!focus && window.matchMedia("(max-width: 900px)").matches) {
-      detailRoot.scrollIntoView({ behavior: "smooth", block: "start" });
+      const top = detailRoot.getBoundingClientRect().top + window.scrollY - 16;
+      window.scrollTo({ top, behavior: "smooth" });
     }
     if (scrollRow && !focus) {
       const esc = window.CSS && CSS.escape ? CSS.escape(caseId) : caseId.replace(/"/g, '\\"');

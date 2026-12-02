@@ -12,7 +12,7 @@
       <div class="brand-block">
         <p class="brand">SmartRoute AI</p>
         <h1 class="page-title">Knowledge</h1>
-        <p class="page-sub">Add approved FAQ answers the chat AI can use. Entries are stored in the knowledge base and matched by phrase or paraphrase.</p>
+        <p class="page-sub">Add approved FAQ answers the chat AI can ground against. Matched by phrase or paraphrase.</p>
       </div>
       <nav class="nav" aria-label="Primary">
         <a href="/ui" data-nav="/ui">Chat</a>
@@ -29,10 +29,10 @@
           <h2>Knowledge base</h2>
           <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
         </div>
-        <label>Admin token
+        <label class="token-field">Admin token
           <input id="token" type="password" value="smartroute-admin-demo" placeholder="Required for writes" autocomplete="current-password" />
         </label>
-        <label class="filter-search" style="display:block;margin-top:0.75rem">Search
+        <label>Search
           <input id="faqSearch" type="search" placeholder="Search title, phrase, or id…" />
         </label>
         <div id="faqList" class="faq-list" aria-live="polite"></div>
