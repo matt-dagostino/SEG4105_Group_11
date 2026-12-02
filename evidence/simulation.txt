@@ -1,0 +1,28 @@
+SmartRoute AI — Monte Carlo schedule simulation
+seed=4105 trials=10000
+
+Network: A→B→(C|D|E)→F→G→H→I
+Parallel core activities C (classifier), D (FAQ) and E (qualification)
+gate integration F; F starts at max(finish_C, finish_D, finish_E).
+Finish date = finish of activity I (fixes and handoff).
+
+Duration inputs (optimistic / most likely / pessimistic weeks):
+  A: 0.8 / 1.0 / 1.5
+  B: 1.5 / 2.0 / 2.7
+  C: 3.0 / 4.0 / 5.5
+  D: 2.5 / 4.0 / 6.0
+  E: 2.0 / 3.0 / 4.5
+  F: 1.5 / 2.0 / 3.5
+  G: 0.75 / 1.0 / 1.75
+  H: 0.75 / 1.0 / 2.0
+  I: 0.5 / 1.0 / 1.75
+
+P(finish <= 12 weeks): 3.25% (325 of 10000)
+Median (P50): 13.52 weeks
+P80: 14.26 weeks
+P90: 14.65 weeks
+
+Interpretation: percentiles are planning dates under these triangular
+assumptions only. They do not estimate historical team velocity.
+Phase 2 published reference (for comparison): By W12 3.25%,
+P50 13.52, P80 14.26, P90 14.65 weeks.

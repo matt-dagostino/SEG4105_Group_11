@@ -1,0 +1,8 @@
+inquiry_id	intent	faq_id	destination	answer
+----------	------	------	-----------	------
+Q01	support	F01	-	Refunds are available within 30 days of purchase when the service has not been activated. Contact support with your order ID to start a refund.
+Q02	sales	-	crm	-
+Q03	sales	-	review_queue	-
+Q04	support	-	helpdesk	-
+Q05	review	-	review_queue	-
+Q06	review	-	review_queue	-

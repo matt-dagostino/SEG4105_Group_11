@@ -36,6 +36,11 @@ env/
 .pytest_cache/
 .ruff_cache/
 
+# Local SQLite demo/test databases (Compose volume or host path)
+*.db
+data/*.db
+/data/
+
 # .NET / C# / C++ build outputs
 bin/
 obj/

@@ -3,10 +3,10 @@
 .gitignore
 .gitattributes
 
-# Documentation & project specs
+# Documentation (not required at runtime)
 docs/
-README.md
 *.md
+!requirements.txt
 
 # Environment variables & secrets
 .env
@@ -26,6 +26,10 @@ dist/
 build/
 .next/
 
+# Local databases and generated volumes
+*.db
+data/*.db
+
 # Logs, caches & local editor/OS files
 *.log
 *.tmp
@@ -36,3 +40,7 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Host-generated evidence (fresh runs write into mounted ./evidence)
+evidence/*.txt
+!evidence/simulation_baseline.txt

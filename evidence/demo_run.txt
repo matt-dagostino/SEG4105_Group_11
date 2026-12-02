@@ -1,0 +1,88 @@
+﻿SmartRoute Phase 2 container verification
+captured=2026-12-02T00:24:15.8501770-05:00
+docker=Client=29.7.2 Server=29.7.2
+compose=5.4.0
+image=smartroute-phase2:local (python:3.12-slim)
+
+=== replay seed (idempotent upsert) ===
+docker :  Container seg4105_group_11-app-1 Running 
+At line:10 char:11
++ $replay = docker compose --profile demo run --rm seed 2>&1 | Out-Stri ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container seg4...-app-1 Running :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container seg4105_group_11-app-1 Waiting 
+ Container seg4105_group_11-app-1 Healthy 
+ Container seg4105_group_11-seed-run-ef49f8f7a3f6 Creating 
+ Container seg4105_group_11-seed-run-ef49f8f7a3f6 Created 
+App ready at http://app:8080
+Seeded 6 inquiries via http://app:8080/batch
+{
+  "processed": 6,
+  "cases": [
+    {
+      "inquiry_id": "Q01",
+      "intent": "support",
+      "faq_id": "F01",
+      "answer": "Refunds are available within 30 days of purchase when the service has not been activated. Contact support with your order ID to start a refund.",
+      "destination": null
+    },
+    {
+      "inquiry_id": "Q02",
+      "intent": "sales",
+      "faq_id": null,
+      "answer": null,
+      "destination": "crm"
+    },
+    {
+      "inquiry_id": "Q03",
+      "intent": "sales",
+      "faq_id": null,
+      "answer": null,
+      "destination": "review_queue"
+    },
+    {
+      "inquiry_id": "Q04",
+      "intent": "support",
+      "faq_id": null,
+      "answer": null,
+      "destination": "helpdesk"
+    },
+    {
+      "inquiry_id": "Q05",
+      "intent": "review",
+      "faq_id": null,
+      "answer": null,
+      "destination": "review_queue"
+    },
+    {
+      "inquiry_id": "Q06",
+      "intent": "review",
+      "faq_id": null,
+      "answer": null,
+      "destination": "review_queue"
+    }
+  ]
+}
+
+SEED_REPLAY_EXIT=0
+
+=== GET /inquiries/Q02 after replay ===
+{
+  "inquiry_id": "Q02",
+  "intent": "sales",
+  "faq_id": null,
+  "answer": null,
+  "destination": "crm"
+}
+
+=== report line count (expect 6 cases) ===
+inquiry_id	intent	faq_id	destination	answer
+----------	------	------	-----------	------
+Q01	support	F01	-	Refunds are available within 30 days of purchase when the service has not been activated. Contact support with your order ID to start a refund.
+Q02	sales	-	crm	-
+Q03	sales	-	review_queue	-
+Q04	support	-	helpdesk	-
+Q05	review	-	review_queue	-
+Q06	review	-	review_queue	-

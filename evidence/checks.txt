@@ -1,0 +1,25 @@
+SmartRoute Phase 2 checks @ 2026-12-02T05:24:08Z
+python=3.12.16 (main, Nov 24 2026, 05:00:06) [GCC 14.2.0]
+
+$ /usr/local/bin/python scripts/static_check.py
+scanned src/smartroute/pipeline.py
+scanned scripts/simulate.py
+OK: 2 modules scanned, zero findings
+exit=0
+
+$ /usr/local/bin/python -m unittest -v tests.test_pipeline
+test_data_minimization_excludes_contact (tests.test_pipeline.PipelineTestCase.test_data_minimization_excludes_contact) ... ok
+test_dispatch_destinations (tests.test_pipeline.PipelineTestCase.test_dispatch_destinations) ... ok
+test_duplicate_id_rolls_back_batch (tests.test_pipeline.PipelineTestCase.test_duplicate_id_rolls_back_batch) ... ok
+test_grounded_faq_answer (tests.test_pipeline.PipelineTestCase.test_grounded_faq_answer) ... ok
+test_intent_labels_match_fixtures (tests.test_pipeline.PipelineTestCase.test_intent_labels_match_fixtures) ... ok
+test_orphan_dispatch_violates_foreign_key (tests.test_pipeline.PipelineTestCase.test_orphan_dispatch_violates_foreign_key) ... ok
+test_replay_is_idempotent (tests.test_pipeline.PipelineTestCase.test_replay_is_idempotent) ... ok
+test_revised_input_clears_obsolete_dispatch (tests.test_pipeline.PipelineTestCase.test_revised_input_clears_obsolete_dispatch) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.390s
+
+OK
+exit=0
+

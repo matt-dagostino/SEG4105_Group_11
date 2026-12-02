@@ -1,0 +1,72 @@
+# SmartRoute AI — reproducible Phase 2 local demonstration
+# Host requirement: Docker Desktop with Compose (Windows-compatible).
+# No LLM/CRM provider keys required.
+
+services:
+  app:
+    build: .
+    image: smartroute-phase2:local
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_PATH: /data/smartroute.db
+      FIXTURES_PATH: /app/data/fixtures.json
+      FAQ_PATH: /app/data/faq_seed.json
+      HOST: 0.0.0.0
+      PORT: "8080"
+    volumes:
+      - smartroute-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  seed:
+    image: smartroute-phase2:local
+    profiles: ["demo"]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_URL: http://app:8080
+    command: ["python", "scripts/seed.py"]
+    restart: "no"
+
+  check:
+    image: smartroute-phase2:local
+    profiles: ["check"]
+    environment:
+      PYTHONPATH: /app/src
+    volumes:
+      - ./evidence:/app/evidence
+    command: ["python", "scripts/run_checks.py"]
+    restart: "no"
+
+  simulate:
+    image: smartroute-phase2:local
+    profiles: ["simulate"]
+    volumes:
+      - ./evidence:/app/evidence
+    command:
+      [
+        "python",
+        "scripts/simulate.py",
+        "--seed",
+        "4105",
+        "--trials",
+        "10000",
+        "--out",
+        "evidence/simulation.txt",
+      ]
+    restart: "no"
+
+volumes:
+  smartroute-data:

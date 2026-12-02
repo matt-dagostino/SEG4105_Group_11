@@ -1,0 +1,3 @@
+# Phase 2 local ETL/routing slice uses the Python standard library only
+# (sqlite3, unittest, http.server, ast, json, random).
+# Runtime in Docker: python:3.12-slim
