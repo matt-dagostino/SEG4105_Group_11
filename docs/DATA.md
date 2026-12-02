@@ -73,7 +73,10 @@ erDiagram
 
 | Table.field | Meaning |
 | --- | --- |
+| `faq.title` | Readable source label shown as `Source: …` on grounded answers |
 | `case_state.status` | `open` / `answered` / `qualifying` / `routed` / `review` / `taken_over` |
+| `case_state.routing_reason` | Why the case was opened (e.g. `unsupported_faq_no_approved_answer`) |
+| `case_state.question_fingerprint` | Normalized question used to reuse one open support case on retry |
 | `case_turn.body_redacted` | Conversation text with emails/phones scrubbed for ordinary views/logs |
 | `lead_profile.contact` | Stored for CRM handoff only; admin JSON exposes `contact_on_file`, not the raw value |
 | `dispatch_receipt.*` | Local persistence of outbound ack/failure, including retry attempts |

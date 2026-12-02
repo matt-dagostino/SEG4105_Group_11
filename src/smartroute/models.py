@@ -1,9 +1,9 @@
-"""Typed records for the Phase 2 routing slice."""
+"""Typed records for the Phase 2 routing slice and FAQ retrieval."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal, Optional
+from dataclasses import dataclass, field
+from typing import Literal, Optional, Sequence
 
 Intent = Literal["support", "sales", "review"]
 Destination = Literal["crm", "helpdesk", "review_queue"]
@@ -14,6 +14,9 @@ class FaqEntry:
     faq_id: str
     phrase: str
     answer: str
+    title: str = ""
+    paraphrases: Sequence[str] = field(default_factory=tuple)
+    exclude: Sequence[str] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

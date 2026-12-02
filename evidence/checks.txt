@@ -1,4 +1,4 @@
-SmartRoute Phase 2 checks @ 2026-12-02T05:28:33Z
+SmartRoute Phase 2 checks @ 2026-12-02T06:39:43Z
 python=3.12.16 (main, Nov 24 2026, 05:00:06) [GCC 14.2.0]
 
 $ /usr/local/bin/python scripts/static_check.py
@@ -8,10 +8,10 @@ scanned scripts/simulate.py
 OK: 3 modules scanned, zero findings
 exit=0
 
-$ /usr/local/bin/python -m unittest -v tests.test_pipeline tests.test_app
+$ /usr/local/bin/python -m unittest -v tests.test_pipeline tests.test_app tests.test_faq_cases
 [crm] 127.0.0.1 "POST /records HTTP/1.1" 503 -
 [crm] 127.0.0.1 "POST /records HTTP/1.1" 200 -
-[crm] 127.0.0.1 "GET /records/C-3a54820d7b HTTP/1.1" 200 -
+[crm] 127.0.0.1 "GET /records/C-7381c1221e HTTP/1.1" 200 -
 [crm] 127.0.0.1 "GET /records HTTP/1.1" 200 -
 test_data_minimization_excludes_contact (tests.test_pipeline.PipelineTestCase.test_data_minimization_excludes_contact) ... ok
 test_dispatch_destinations (tests.test_pipeline.PipelineTestCase.test_dispatch_destinations) ... ok
@@ -28,9 +28,17 @@ test_override_requires_persistence (tests.test_app.AppFeatureTestCase.test_overr
 test_unsupported_support_goes_helpdesk (tests.test_app.AppFeatureTestCase.test_unsupported_support_goes_helpdesk) ... ok
 test_admin_token_gate (tests.test_app.AuthApiTestCase.test_admin_token_gate) ... ok
 test_retry_after_lost_ack_single_remote_record (tests.test_app.ConnectorRetryTestCase.test_retry_after_lost_ack_single_remote_record) ... ok
+test_faq_answer_has_source_and_no_case (tests.test_faq_cases.AnswerOrCaseTestCase.test_faq_answer_has_source_and_no_case) ... ok
+test_retry_same_question_reuses_case (tests.test_faq_cases.AnswerOrCaseTestCase.test_retry_same_question_reuses_case) ... ok
+test_seed_faqs_idempotent (tests.test_faq_cases.AnswerOrCaseTestCase.test_seed_faqs_idempotent) ... ok
+test_unsupported_creates_support_case (tests.test_faq_cases.AnswerOrCaseTestCase.test_unsupported_creates_support_case) ... ok
+test_demo_flag_allows_case_reads_without_token (tests.test_faq_cases.DemoOpenReadTestCase.test_demo_flag_allows_case_reads_without_token) ... ok
+test_bulk_reset_does_not_match_individual_faq (tests.test_faq_cases.FaqRetrievalTestCase.test_bulk_reset_does_not_match_individual_faq) ... ok
+test_exact_password_reset (tests.test_faq_cases.FaqRetrievalTestCase.test_exact_password_reset) ... ok
+test_paraphrases (tests.test_faq_cases.FaqRetrievalTestCase.test_paraphrases) ... ok
 
 ----------------------------------------------------------------------
-Ran 15 tests in 2.363s
+Ran 23 tests in 3.715s
 
 OK
 exit=0

@@ -12,9 +12,16 @@ docker compose up -d --build
 
 Then open:
 
-* Customer UI: http://localhost:8080/ui
-* Admin UI: http://localhost:8080/admin (token default `smartroute-admin-demo`)
-* Health: http://localhost:8080/health (`provider_mode` visible)
+* Chat UI: http://localhost:8080/ui
+* Cases (password-free demo reads): http://localhost:8080/cases
+* Admin UI (token only for overrides): http://localhost:8080/admin
+* Health: http://localhost:8080/health (`provider_mode`, `demo_open_case_read`)
+
+### Live demo messages
+
+1. `How do I reset my password?` → approved steps + `Source: Reset your password` (no case).
+2. `I forgot my password` → same FAQ via paraphrase.
+3. `Can an admin reset passwords for everyone in bulk?` → opens real `SR-####` case; open it under **Cases**.
 
 First-time only: install/start Docker Desktop. Optional: copy `.env.example` → `.env`.
 

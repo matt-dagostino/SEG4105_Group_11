@@ -27,14 +27,25 @@ class PipelineError(ValueError):
 
 def load_faq_seed(path: str | Path = DEFAULT_FAQ_SEED) -> list[FaqEntry]:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    return [
-        FaqEntry(
-            faq_id=str(item["faq_id"]).strip(),
-            phrase=str(item["phrase"]).strip(),
-            answer=str(item["answer"]).strip(),
+    faqs: list[FaqEntry] = []
+    for item in raw:
+        paraphrases = tuple(
+            str(p).strip() for p in (item.get("paraphrases") or []) if str(p).strip()
         )
-        for item in raw
-    ]
+        exclude = tuple(
+            str(p).strip() for p in (item.get("exclude") or []) if str(p).strip()
+        )
+        faqs.append(
+            FaqEntry(
+                faq_id=str(item["faq_id"]).strip(),
+                phrase=str(item["phrase"]).strip(),
+                answer=str(item["answer"]).strip(),
+                title=str(item.get("title") or item["faq_id"]).strip(),
+                paraphrases=paraphrases,
+                exclude=exclude,
+            )
+        )
+    return faqs
 
 
 def load_fixtures(path: str | Path = DEFAULT_FIXTURES) -> list[RawInquiry]:
@@ -72,12 +83,20 @@ def parse_raw_inquiry(item: dict[str, Any]) -> RawInquiry:
 
 
 def seed_faqs(conn: sqlite3.Connection, faqs: Iterable[FaqEntry]) -> None:
+    """Upsert FAQs by stable faq_id. Safe to re-run; does not touch cases."""
     columns = {
         row["name"]
         for row in conn.execute("PRAGMA table_info(faq)").fetchall()
     }
     for faq in faqs:
-        if "phrase" in columns:
+        if "title" in columns and "phrase" in columns:
+            conn.execute(
+                "INSERT INTO faq(faq_id, answer, phrase, title) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(faq_id) DO UPDATE SET "
+                "answer = excluded.answer, phrase = excluded.phrase, title = excluded.title",
+                (faq.faq_id, faq.answer, faq.phrase, faq.title),
+            )
+        elif "phrase" in columns:
             conn.execute(
                 "INSERT INTO faq(faq_id, answer, phrase) VALUES (?, ?, ?) "
                 "ON CONFLICT(faq_id) DO UPDATE SET "

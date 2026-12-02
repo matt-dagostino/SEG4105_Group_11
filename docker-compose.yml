@@ -74,6 +74,7 @@ services:
       CRM_URL: http://mock-crm:8091
       HELPDESK_URL: http://mock-helpdesk:8092
       ADMIN_TOKEN: ${ADMIN_TOKEN:-smartroute-admin-demo}
+      DEMO_OPEN_CASE_READ: ${DEMO_OPEN_CASE_READ:-true}
     volumes:
       - smartroute-demo-data:/data
     depends_on:

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SmartRoute AI — Cases</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <div class="brand-block">
+        <p class="brand">SmartRoute AI</p>
+        <h1 class="page-title">Cases</h1>
+        <p class="page-sub">Open a case to see what the customer asked, why it was escalated, and where it stands.</p>
+      </div>
+      <nav class="nav" aria-label="Primary">
+        <a href="/ui" data-nav="/ui">Chat</a>
+        <a href="/cases" data-nav="/cases">Cases</a>
+        <a href="/admin" data-nav="/admin">Admin</a>
+        <span id="providerBadge" class="badge">provider…</span>
+      </nav>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <section class="panel panel-pad" id="inboxPanel" aria-labelledby="inboxHeading">
+        <div class="panel-head">
+          <h2 id="inboxHeading">Inbox</h2>
+        </div>
+        <div id="caseList" class="inbox" aria-live="polite"></div>
+      </section>
+
+      <section class="panel panel-pad" aria-labelledby="detailHeading">
+        <div class="panel-head">
+          <h2 id="detailHeading">Case</h2>
+          <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="detail">
+          <p class="detail-empty">Select a case from the inbox to review it.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script src="/static/cases.js"></script>
+</body>
+</html>

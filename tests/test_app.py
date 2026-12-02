@@ -46,11 +46,10 @@ class AppFeatureTestCase(unittest.TestCase):
             "Hi, what is your refund policy for unused seats?",
         )
         self.assertEqual(result.status, "answered")
-        self.assertEqual(result.source, "F01")
+        self.assertIsNone(result.case_id)
+        self.assertEqual(result.source, "Refund policy")
         self.assertIn("Refunds are available", result.reply)
-        detail = get_case_detail(self.conn, result.case_id)
-        self.assertEqual(detail["source"], "F01")
-        self.assertEqual(detail["destination"], None)
+        self.assertIn("Source: Refund policy", result.reply)
 
     def test_multi_turn_sales_qualification(self) -> None:
         first = submit_turn(self.conn, self.faqs, "Book a demo for our team")

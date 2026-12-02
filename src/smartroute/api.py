@@ -39,6 +39,9 @@ FIXTURES_PATH = Path(os.environ.get("FIXTURES_PATH", "data/fixtures.json"))
 FAQ_PATH = Path(os.environ.get("FAQ_PATH", "data/faq_seed.json"))
 DB_PATH = Path(os.environ.get("DATABASE_PATH", str(DEFAULT_DB_PATH)))
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "smartroute-admin-demo")
+DEMO_OPEN_CASE_READ = (
+    os.environ.get("DEMO_OPEN_CASE_READ", "true").strip().lower() in {"1", "true", "yes"}
+)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
@@ -100,6 +103,10 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
         provided = self.headers.get("X-Admin-Token", "")
         return bool(ADMIN_TOKEN) and provided == ADMIN_TOKEN
 
+    def _can_read_cases(self) -> bool:
+        """Demo Compose enables password-free case list/detail reads."""
+        return DEMO_OPEN_CASE_READ or self._authorized()
+
     def _serve_static(self, relative: str) -> None:
         target = (STATIC_DIR / relative).resolve()
         if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
@@ -115,6 +122,9 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
 
         if path in ("/", "/ui"):
             self._serve_static("customer.html")
+            return
+        if path == "/cases":
+            self._serve_static("cases.html")
             return
         if path == "/admin":
             self._serve_static("admin.html")
@@ -134,6 +144,7 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                     "provider_mode": active_provider_mode(),
                     "mock_llm": active_provider_mode() == "mock",
                     "admin_auth": "X-Admin-Token",
+                    "demo_open_case_read": DEMO_OPEN_CASE_READ,
                 },
             )
             return
@@ -163,7 +174,19 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/cases":
+            if not self._can_read_cases():
+                self._send(403, {"error": "unauthorized"})
+                return
+            with state.lock:
+                cases = list_cases(state.conn, actionable_only=True)
+            self._send(200, {"cases": cases, "demo_open_case_read": DEMO_OPEN_CASE_READ})
+            return
+
         if path.startswith("/api/cases/"):
+            if not self._can_read_cases():
+                self._send(403, {"error": "unauthorized"})
+                return
             case_id = path.split("/", 3)[3]
             with state.lock:
                 detail = get_case_detail(state.conn, case_id)
@@ -174,16 +197,17 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/admin/cases":
-            if not self._authorized():
+            if not self._can_read_cases():
                 self._send(403, {"error": "unauthorized"})
                 return
             with state.lock:
-                cases = list_cases(state.conn)
+                cases = list_cases(state.conn, actionable_only=False)
             self._send(200, {"cases": cases})
             return
 
         if path.startswith("/api/admin/cases/"):
-            if not self._authorized():
+            # Reads may be open in demo; writes/overrides stay token-gated in POST.
+            if not self._can_read_cases():
                 self._send(403, {"error": "unauthorized"})
                 return
             case_id = path.split("/", 4)[4]
@@ -229,6 +253,7 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                         "missing_fields": result.missing_fields,
                         "receipt": result.receipt,
                         "provider_mode": result.provider_mode,
+                        "routing_reason": result.routing_reason,
                     },
                 )
                 return

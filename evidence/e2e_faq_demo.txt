@@ -1,0 +1,9 @@
+health 200 provider=mock open_read=True
+exact 200 status=answered case=None source=Reset your password
+paraphrase 200 status=answered source=Reset your password case=None
+bulk 200 status=routed case=SR-1042 dest=helpdesk
+retry 200 case=SR-1042 same=True
+cases_list 200 count=7
+case_detail 200 status=routed reason=unsupported_faq_no_approved_answer
+cases_ui 200 html=True
+sales 200 case=C-b06cfcc292 dest=crm status=routed

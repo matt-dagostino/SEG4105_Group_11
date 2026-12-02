@@ -12,7 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOST=0.0.0.0 \
     PORT=8080 \
     PROVIDER_MODE=mock \
-    ADMIN_TOKEN=smartroute-admin-demo
+    ADMIN_TOKEN=smartroute-admin-demo \
+    DEMO_OPEN_CASE_READ=true
 
 COPY src ./src
 COPY data ./data

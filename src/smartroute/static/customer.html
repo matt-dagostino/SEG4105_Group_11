@@ -3,48 +3,77 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SmartRoute AI — Customer</title>
+  <title>SmartRoute AI — Chat</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <header class="top">
-    <div>
-      <p class="brand">SmartRoute AI</p>
-      <h1>Customer inquiry</h1>
-    </div>
-    <nav>
-      <a href="/ui">Customer</a>
-      <a href="/admin">Admin</a>
-      <span id="providerBadge" class="badge">provider…</span>
-    </nav>
-  </header>
+  <div class="shell">
+    <header class="top">
+      <div class="brand-block">
+        <p class="brand">SmartRoute AI</p>
+        <h1 class="page-title">Chat</h1>
+        <p class="page-sub">Ask a company FAQ question or start a sales conversation. Unsupported questions open a real case you can open under Cases.</p>
+      </div>
+      <nav class="nav" aria-label="Primary">
+        <a href="/ui" data-nav="/ui">Chat</a>
+        <a href="/cases" data-nav="/cases">Cases</a>
+        <a href="/admin" data-nav="/admin">Admin</a>
+        <span id="providerBadge" class="badge">provider…</span>
+      </nav>
+    </header>
 
-  <main class="layout">
-    <section class="panel">
-      <p class="lede">Ask a support question or start a sales conversation. Incomplete leads stay on one case ID until qualification finishes.</p>
-      <form id="chatForm">
-        <label>Message
-          <textarea id="message" rows="4" required placeholder="e.g. Book a demo for our team"></textarea>
-        </label>
-        <div class="grid">
-          <label>Budget <input id="budget" type="number" min="1" placeholder="optional" /></label>
-          <label>Company size <input id="company_size" type="number" min="1" placeholder="optional" /></label>
-          <label>Urgency <input id="urgency" type="text" placeholder="optional" /></label>
-          <label>Contact email <input id="contact" type="email" placeholder="optional" /></label>
+    <main class="chat-layout">
+      <section class="chat-stage" aria-label="Conversation">
+        <div id="thread" class="chat-stream" aria-live="polite">
+          <div class="bubble-card assistant">
+            <div class="bubble-meta"><span>SmartRoute</span></div>
+            <p class="msg-body">Hi — ask about passwords, billing, or inviting teammates. If I cannot answer from approved FAQs, I’ll open a support case.</p>
+          </div>
         </div>
-        <input type="hidden" id="case_id" />
-        <button type="submit">Send</button>
-      </form>
-    </section>
 
-    <section class="panel">
-      <h2>Case</h2>
-      <pre id="caseView">No case yet.</pre>
-      <h2>Conversation</h2>
-      <div id="thread" class="thread"></div>
-    </section>
-  </main>
+        <div class="chat-composer">
+          <div id="errorBanner" class="error-banner" hidden></div>
+          <div class="starters" role="group" aria-label="Starter questions">
+            <button type="button" class="starter" data-q="How do I reset my password?">Reset password</button>
+            <button type="button" class="starter" data-q="How do I enable two-factor authentication?">Enable 2FA</button>
+            <button type="button" class="starter" data-q="How do I download an invoice?">Download invoice</button>
+            <button type="button" class="starter" data-q="Can an admin reset passwords for everyone in bulk?">Bulk password reset</button>
+            <button type="button" class="starter" data-q="Book a demo for our team">Book a demo</button>
+          </div>
 
+          <form id="chatForm">
+            <label class="sr-only" for="message">Message</label>
+            <div class="composer-row">
+              <textarea id="message" rows="3" required placeholder="Type your question…"></textarea>
+              <button id="sendBtn" class="btn btn-primary" type="submit">Send</button>
+            </div>
+
+            <details class="sales-disclosure">
+              <summary>Optional sales fields</summary>
+              <div class="sales-fields" aria-label="Optional sales fields">
+                <label>Budget
+                  <input id="budget" type="number" min="1" inputmode="numeric" placeholder="optional" />
+                </label>
+                <label>Company size
+                  <input id="company_size" type="number" min="1" inputmode="numeric" placeholder="optional" />
+                </label>
+                <label>Urgency
+                  <input id="urgency" type="text" placeholder="optional" />
+                </label>
+                <label>Contact email
+                  <input id="contact" type="email" placeholder="optional" autocomplete="email" />
+                </label>
+              </div>
+            </details>
+            <input type="hidden" id="case_id" />
+            <p id="pendingNote" class="pending-note" hidden>Sending…</p>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
   <script src="/static/customer.js"></script>
 </body>
 </html>

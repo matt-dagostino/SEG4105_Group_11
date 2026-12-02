@@ -85,24 +85,90 @@ def _upsert_case_state(
     inquiry_id: str,
     status: str,
     provider_mode: str,
+    *,
+    routing_reason: Optional[str] = None,
+    question_fingerprint: Optional[str] = None,
 ) -> None:
     now = _now()
     existing = conn.execute(
-        "SELECT 1 FROM case_state WHERE inquiry_id = ?",
+        "SELECT routing_reason, question_fingerprint FROM case_state WHERE inquiry_id = ?",
         (inquiry_id,),
     ).fetchone()
     if existing:
         conn.execute(
-            "UPDATE case_state SET status = ?, provider_mode = ?, updated_at = ? "
+            "UPDATE case_state SET status = ?, provider_mode = ?, updated_at = ?, "
+            "routing_reason = COALESCE(?, routing_reason), "
+            "question_fingerprint = COALESCE(?, question_fingerprint) "
             "WHERE inquiry_id = ?",
-            (status, provider_mode, now, inquiry_id),
+            (
+                status,
+                provider_mode,
+                now,
+                routing_reason,
+                question_fingerprint,
+                inquiry_id,
+            ),
         )
     else:
         conn.execute(
-            "INSERT INTO case_state(inquiry_id, status, provider_mode, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (inquiry_id, status, provider_mode, now, now),
+            "INSERT INTO case_state("
+            "inquiry_id, status, provider_mode, created_at, updated_at, "
+            "routing_reason, question_fingerprint"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                inquiry_id,
+                status,
+                provider_mode,
+                now,
+                now,
+                routing_reason,
+                question_fingerprint,
+            ),
         )
+
+
+def _fingerprint(message: str) -> str:
+    return " ".join((message or "").lower().split())
+
+
+def _next_support_case_id(conn: sqlite3.Connection) -> str:
+    row = conn.execute(
+        "SELECT next_value FROM case_counter WHERE name = 'support'"
+    ).fetchone()
+    if row is None:
+        conn.execute(
+            "INSERT INTO case_counter(name, next_value) VALUES ('support', 1043)"
+        )
+        value = 1042
+    else:
+        value = int(row["next_value"])
+        conn.execute(
+            "UPDATE case_counter SET next_value = ? WHERE name = 'support'",
+            (value + 1,),
+        )
+    return f"SR-{value}"
+
+
+def _find_open_support_case(
+    conn: sqlite3.Connection,
+    fingerprint: str,
+) -> Optional[str]:
+    if not fingerprint:
+        return None
+    row = conn.execute(
+        """
+        SELECT cs.inquiry_id
+        FROM case_state AS cs
+        JOIN dispatch AS d ON d.inquiry_id = cs.inquiry_id
+        WHERE cs.question_fingerprint = ?
+          AND d.destination = 'helpdesk'
+          AND cs.status IN ('open', 'routed')
+        ORDER BY cs.updated_at DESC
+        LIMIT 1
+        """,
+        (fingerprint,),
+    ).fetchone()
+    return row["inquiry_id"] if row else None
 
 
 def _add_turn(conn: sqlite3.Connection, inquiry_id: str, role: str, body: str) -> None:
@@ -252,7 +318,7 @@ def re_search_int(pattern: str, text: str) -> Optional[int]:
 
 @dataclass
 class TurnResult:
-    case_id: str
+    case_id: Optional[str]
     intent: Intent
     status: str
     reply: str
@@ -262,6 +328,7 @@ class TurnResult:
     missing_fields: Optional[list[str]] = None
     receipt: Optional[dict[str, Any]] = None
     provider_mode: str = "mock"
+    routing_reason: Optional[str] = None
 
 
 def submit_turn(
@@ -281,41 +348,55 @@ def submit_turn(
     ):
         raise ValueError("message or lead fields required")
 
-    inquiry_id = (case_id or "").strip() or f"C-{uuid.uuid4().hex[:10]}"
     text = (message or "").strip() or "(updated qualification fields)"
+    fingerprint = _fingerprint(text)
     provider_mode = active_provider_mode()
-
-    existing = conn.execute(
-        "SELECT intent, faq_id FROM inquiry WHERE inquiry_id = ?",
-        (inquiry_id,),
-    ).fetchone()
-    lead = _load_lead(conn, inquiry_id).merge(
-        parse_lead_updates(text, budget, company_size, urgency, contact)
-    )
+    requested_id = (case_id or "").strip() or None
 
     classification = classify_and_retrieve(text, faqs)
-    # Continue qualification if case already sales/qualifying and not FAQ grounded this turn.
-    if existing and existing["intent"] == "sales" and classification.faq is None:
+    faq = classification.faq
+
+    # Approved FAQ: answer in chat with source title; do not open a support case.
+    if faq is not None and not requested_id:
+        source_title = faq.title or faq.faq_id
+        reply = f"{faq.answer}\n\nSource: {source_title}"
+        return TurnResult(
+            case_id=None,
+            intent="support",
+            status="answered",
+            reply=reply,
+            faq_id=faq.faq_id,
+            source=source_title,
+            destination=None,
+            provider_mode=classification.provider_mode,
+            routing_reason="grounded_faq",
+        )
+
+    # Continue an existing sales thread, or start a new sales/support/review case.
+    existing = None
+    if requested_id:
+        existing = conn.execute(
+            "SELECT intent, faq_id FROM inquiry WHERE inquiry_id = ?",
+            (requested_id,),
+        ).fetchone()
+
+    if existing and existing["intent"] == "sales" and faq is None:
         intent: Intent = "sales"
-        faq = None
-    elif classification.faq is not None:
-        intent = "support"
-        faq = classification.faq
-    else:
-        intent = classification.intent
-        faq = None
-
-    provider_mode = classification.provider_mode
-    _ensure_inquiry(conn, inquiry_id, intent, faq.faq_id if faq else None)
-    _add_turn(conn, inquiry_id, "customer", text)
-    _save_lead(conn, inquiry_id, lead)
-
-    # Grounded FAQ answer
-    if faq is not None:
-        _set_dispatch(conn, inquiry_id, None)
-        reply = faq.answer
+    elif faq is not None:
+        # FAQ asked while already on a case thread — answer without changing routing.
+        source_title = faq.title or faq.faq_id
+        reply = f"{faq.answer}\n\nSource: {source_title}"
+        inquiry_id = requested_id or f"C-{uuid.uuid4().hex[:10]}"
+        _ensure_inquiry(conn, inquiry_id, "support", faq.faq_id)
+        _add_turn(conn, inquiry_id, "customer", text)
         _add_turn(conn, inquiry_id, "assistant", reply)
-        _upsert_case_state(conn, inquiry_id, "answered", provider_mode)
+        _upsert_case_state(
+            conn,
+            inquiry_id,
+            "answered",
+            classification.provider_mode,
+            routing_reason="grounded_faq",
+        )
         conn.commit()
         return TurnResult(
             case_id=inquiry_id,
@@ -323,13 +404,26 @@ def submit_turn(
             status="answered",
             reply=reply,
             faq_id=faq.faq_id,
-            source=faq.faq_id,
+            source=source_title,
             destination=None,
-            provider_mode=provider_mode,
+            provider_mode=classification.provider_mode,
+            routing_reason="grounded_faq",
         )
+    else:
+        intent = classification.intent
 
-    # Sales qualification across turns
+    provider_mode = classification.provider_mode
+    lead = LeadFields()
+    if requested_id:
+        lead = _load_lead(conn, requested_id)
+    lead = lead.merge(parse_lead_updates(text, budget, company_size, urgency, contact))
+
+    # Sales qualification across turns (preserve existing CRM flow).
     if intent == "sales":
+        inquiry_id = requested_id or f"C-{uuid.uuid4().hex[:10]}"
+        _ensure_inquiry(conn, inquiry_id, "sales", None)
+        _add_turn(conn, inquiry_id, "customer", text)
+        _save_lead(conn, inquiry_id, lead)
         missing = lead.missing()
         if missing:
             _set_dispatch(conn, inquiry_id, None)
@@ -338,7 +432,13 @@ def submit_turn(
                 + _prompt_for(missing[0])
             )
             _add_turn(conn, inquiry_id, "assistant", reply)
-            _upsert_case_state(conn, inquiry_id, "qualifying", provider_mode)
+            _upsert_case_state(
+                conn,
+                inquiry_id,
+                "qualifying",
+                provider_mode,
+                routing_reason="sales_qualification",
+            )
             conn.commit()
             return TurnResult(
                 case_id=inquiry_id,
@@ -347,6 +447,7 @@ def submit_turn(
                 reply=reply,
                 missing_fields=missing,
                 provider_mode=provider_mode,
+                routing_reason="sales_qualification",
             )
 
         assert lead_complete(lead.as_raw(inquiry_id, text))
@@ -358,14 +459,34 @@ def submit_turn(
             _handoff_payload(inquiry_id, intent, lead, text),
             simulate_lost_ack=simulate_lost_ack,
         )
-        _ensure_inquiry(conn, inquiry_id, "sales", None)
+        if not receipt.acknowledged:
+            conn.rollback()
+            return TurnResult(
+                case_id=None,
+                intent="sales",
+                status="error",
+                reply=(
+                    "I collected your qualification details, but the CRM handoff did not "
+                    "acknowledge. Please try again — no lead was filed."
+                ),
+                destination=None,
+                receipt=_receipt_dict(receipt),
+                provider_mode=provider_mode,
+                routing_reason="crm_handoff_failed",
+            )
         _set_dispatch(conn, inquiry_id, destination)
         reply = (
             f"Qualified lead routed to CRM. Status: {receipt.status}. "
-            f"Reference: {receipt.remote_id or 'pending'}."
+            f"Reference: {receipt.remote_id}."
         )
         _add_turn(conn, inquiry_id, "assistant", reply)
-        _upsert_case_state(conn, inquiry_id, "routed", provider_mode)
+        _upsert_case_state(
+            conn,
+            inquiry_id,
+            "routed",
+            provider_mode,
+            routing_reason="qualified_crm_lead",
+        )
         conn.commit()
         return TurnResult(
             case_id=inquiry_id,
@@ -375,39 +496,82 @@ def submit_turn(
             destination=destination,
             receipt=_receipt_dict(receipt),
             provider_mode=provider_mode,
+            routing_reason="qualified_crm_lead",
         )
 
-    # Support without FAQ → helpdesk
+    # Support without FAQ → real helpdesk case (reuse open case on same question).
     if intent == "support":
-        destination = "helpdesk"
-        receipt = _dispatch_with_retry(
-            conn,
-            inquiry_id,
-            destination,
-            _handoff_payload(inquiry_id, intent, lead, text),
-            simulate_lost_ack=simulate_lost_ack,
-        )
-        _set_dispatch(conn, inquiry_id, destination)
-        reply = (
-            "I could not ground an answer in approved FAQ material, so this was "
-            f"escalated to the helpdesk. Status: {receipt.status}. "
-            f"Reference: {receipt.remote_id or 'pending'}."
-        )
-        _add_turn(conn, inquiry_id, "assistant", reply)
-        _upsert_case_state(conn, inquiry_id, "routed", provider_mode)
-        conn.commit()
-        return TurnResult(
-            case_id=inquiry_id,
-            intent="support",
-            status="routed",
-            reply=reply,
-            destination=destination,
-            receipt=_receipt_dict(receipt),
-            provider_mode=provider_mode,
-        )
+        reused = requested_id or _find_open_support_case(conn, fingerprint)
+        inquiry_id = reused or _next_support_case_id(conn)
+        reason = "unsupported_faq_no_approved_answer"
+        try:
+            _ensure_inquiry(conn, inquiry_id, "support", None)
+            _add_turn(conn, inquiry_id, "customer", text)
+            _save_lead(conn, inquiry_id, lead)
+            destination = "helpdesk"
+            receipt = _dispatch_with_retry(
+                conn,
+                inquiry_id,
+                destination,
+                _handoff_payload(inquiry_id, intent, lead, text),
+                simulate_lost_ack=simulate_lost_ack,
+            )
+            if not receipt.acknowledged:
+                conn.rollback()
+                return TurnResult(
+                    case_id=None,
+                    intent="support",
+                    status="error",
+                    reply=(
+                        "I couldn't find an approved answer for that, and I wasn't able to "
+                        "open a support case just now. Please try again."
+                    ),
+                    destination=None,
+                    receipt=_receipt_dict(receipt),
+                    provider_mode=provider_mode,
+                    routing_reason=reason,
+                )
+            _set_dispatch(conn, inquiry_id, destination)
+            if reused:
+                reply = (
+                    f"I still don't have an approved FAQ answer for that. "
+                    f"Your existing case {inquiry_id} remains open with our support team."
+                )
+            else:
+                reply = (
+                    "I couldn't find an approved answer for that. "
+                    f"I've opened case {inquiry_id} for our support team."
+                )
+            _add_turn(conn, inquiry_id, "assistant", reply)
+            _upsert_case_state(
+                conn,
+                inquiry_id,
+                "routed",
+                provider_mode,
+                routing_reason=reason,
+                question_fingerprint=fingerprint,
+            )
+            conn.commit()
+            return TurnResult(
+                case_id=inquiry_id,
+                intent="support",
+                status="routed",
+                reply=reply,
+                destination=destination,
+                receipt=_receipt_dict(receipt),
+                provider_mode=provider_mode,
+                routing_reason=reason,
+            )
+        except Exception:
+            conn.rollback()
+            raise
 
-    # Ambiguous → human review
+    # Ambiguous → human review case
+    inquiry_id = requested_id or _next_support_case_id(conn)
+    reason = "ambiguous_intent"
     destination = "review_queue"
+    _ensure_inquiry(conn, inquiry_id, "review", None)
+    _add_turn(conn, inquiry_id, "customer", text)
     receipt = _dispatch_with_retry(
         conn,
         inquiry_id,
@@ -415,13 +579,34 @@ def submit_turn(
         _handoff_payload(inquiry_id, intent, lead, text),
         simulate_lost_ack=False,
     )
+    if not receipt.acknowledged:
+        conn.rollback()
+        return TurnResult(
+            case_id=None,
+            intent="review",
+            status="error",
+            reply=(
+                "I couldn't route that for human review just now. Please try again — "
+                "no case was opened."
+            ),
+            receipt=_receipt_dict(receipt),
+            provider_mode=provider_mode,
+            routing_reason=reason,
+        )
     _set_dispatch(conn, inquiry_id, destination)
     reply = (
         "Your message looks ambiguous, so a human reviewer will take it from here. "
-        f"Case status: review. Reference: {receipt.remote_id or inquiry_id}."
+        f"I've opened case {inquiry_id}."
     )
     _add_turn(conn, inquiry_id, "assistant", reply)
-    _upsert_case_state(conn, inquiry_id, "review", provider_mode)
+    _upsert_case_state(
+        conn,
+        inquiry_id,
+        "review",
+        provider_mode,
+        routing_reason=reason,
+        question_fingerprint=fingerprint,
+    )
     conn.commit()
     return TurnResult(
         case_id=inquiry_id,
@@ -431,6 +616,7 @@ def submit_turn(
         destination=destination,
         receipt=_receipt_dict(receipt),
         provider_mode=provider_mode,
+        routing_reason=reason,
     )
 
 
@@ -483,11 +669,13 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
             i.intent,
             i.faq_id,
             f.answer,
+            f.title AS faq_title,
             d.destination,
             cs.status,
             cs.provider_mode,
             cs.created_at,
             cs.updated_at,
+            cs.routing_reason,
             lp.budget,
             lp.company_size,
             lp.urgency,
@@ -520,17 +708,30 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
         (inquiry_id,),
     ).fetchall()
 
+    source_title = row["faq_title"] or row["faq_id"]
+    history = [dict(turn) for turn in turns]
+    first_question = next(
+        (
+            (turn.get("body_redacted") or "").strip()
+            for turn in history
+            if turn.get("role") == "customer"
+        ),
+        "",
+    )
     return {
         "case_id": row["inquiry_id"],
         "intent": row["intent"],
         "faq_id": row["faq_id"],
         "answer": row["answer"],
-        "source": row["faq_id"],
+        "source": source_title,
         "destination": row["destination"],
         "status": row["status"] or "open",
+        "routing_reason": row["routing_reason"],
         "provider_mode": row["provider_mode"] or active_provider_mode(),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+        "question": first_question or None,
+        "subject": _subject_from_question(first_question, row["inquiry_id"]),
         "qualification": {
             "budget": row["budget"],
             "company_size": row["company_size"],
@@ -543,13 +744,18 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
                 contact=row["contact"],
             ).missing(),
         },
-        "history": [dict(turn) for turn in turns],
+        "history": history,
         "receipts": [dict(item) for item in receipts],
         "overrides": [dict(item) for item in overrides],
     }
 
 
-def list_cases(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def list_cases(
+    conn: sqlite3.Connection,
+    *,
+    actionable_only: bool = True,
+) -> list[dict[str, Any]]:
+    """List cases. By default hide FAQ-only answered rows with no destination."""
     rows = conn.execute(
         """
         SELECT
@@ -559,14 +765,46 @@ def list_cases(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             d.destination,
             cs.status,
             cs.provider_mode,
-            cs.updated_at
+            cs.routing_reason,
+            cs.created_at,
+            cs.updated_at,
+            (
+                SELECT t.body_redacted
+                FROM case_turn AS t
+                WHERE t.inquiry_id = i.inquiry_id AND t.role = 'customer'
+                ORDER BY t.turn_id
+                LIMIT 1
+            ) AS question
         FROM inquiry AS i
         LEFT JOIN dispatch AS d ON d.inquiry_id = i.inquiry_id
         LEFT JOIN case_state AS cs ON cs.inquiry_id = i.inquiry_id
         ORDER BY COALESCE(cs.updated_at, i.inquiry_id) DESC
         """
     ).fetchall()
-    return [dict(row) for row in rows]
+    results = []
+    for row in rows:
+        item = dict(row)
+        question = (item.get("question") or "").strip()
+        item["question"] = question or None
+        item["subject"] = _subject_from_question(question, item["case_id"])
+        results.append(item)
+    if not actionable_only:
+        return results
+    return [
+        row
+        for row in results
+        if row.get("destination")
+        or row.get("status") in {"qualifying", "routed", "review", "taken_over", "open"}
+    ]
+
+
+def _subject_from_question(question: str, case_id: str) -> str:
+    text = " ".join((question or "").split())
+    if not text:
+        return f"Case {case_id}"
+    if len(text) <= 72:
+        return text
+    return text[:69].rstrip() + "…"
 
 
 def override_route(
