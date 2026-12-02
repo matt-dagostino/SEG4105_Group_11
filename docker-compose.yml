@@ -1,6 +1,6 @@
 # SmartRoute AI — integrated local demonstration
 # Host requirement: Docker Desktop with Compose (Windows-compatible).
-# Default path is keyless (PROVIDER_MODE=mock). No paid provider calls.
+# Default path is keyless (PROVIDER_MODE=mock). Set PROVIDER_MODE=gemini to use .env.
 #
 # One-command demo (after Docker is running):
 #   docker compose up -d --build
@@ -71,6 +71,9 @@ services:
       PROVIDER_MODE: ${PROVIDER_MODE:-mock}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_API_URL: ${GEMINI_API_URL:-}
+      GEMENI_API_URL: ${GEMENI_API_URL:-}
       CRM_URL: http://mock-crm:8091
       HELPDESK_URL: http://mock-helpdesk:8092
       ADMIN_TOKEN: ${ADMIN_TOKEN:-smartroute-admin-demo}

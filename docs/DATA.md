@@ -89,7 +89,7 @@ flowchart TD
     UI[Customer UI / POST /api/chat] --> Intake[cases.submit_turn]
     Batch[POST /batch fixtures] --> ETL[pipeline.process_batch]
     Intake --> Provider[provider.classify_and_retrieve]
-    Provider -->|mock or openai| Intent[intent + optional FAQ]
+    Provider -->|mock, openai, or gemini| Intent[intent + optional FAQ]
     Intent -->|FAQ hit| Answer[Persist answered + source]
     Intent -->|sales incomplete| Qual[Ask next field same case_id]
     Intent -->|sales complete| CRM[connectors → mock-crm]

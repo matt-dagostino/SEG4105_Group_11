@@ -5,7 +5,7 @@
 | --- | --- | --- | --- | --- |
 | HTTP API + static UI | `src/smartroute/api.py`, `src/smartroute/static/` | Customer chat, admin dashboard, Phase 2 batch routes | SQLite, provider, connectors | working |
 | Multi-turn intake | `src/smartroute/cases.py` | Case IDs, qualification turns, overrides, receipts | routing, provider, connectors | working |
-| Intent + FAQ retrieval | `src/smartroute/integrations/provider.py`, `routing.py`, `mock_llm.py` | Classify and ground against approved FAQ seed | `PROVIDER_MODE`, optional `OPENAI_API_KEY` | working (mock default) |
+| Intent + FAQ retrieval | `src/smartroute/integrations/provider.py`, `routing.py`, `mock_llm.py` | Classify and ground against approved FAQ seed | `PROVIDER_MODE`, optional `OPENAI_API_KEY` or `GEMINI_API_KEY` | working (mock default) |
 | Batch ETL slice | `src/smartroute/pipeline.py` | Fixture extract/transform/load/consume | SQLite migrations | working |
 | CRM/helpdesk connectors | `src/smartroute/integrations/connectors.py` | Outbound HTTP handoff + retry | `CRM_URL`, `HELPDESK_URL` | working |
 | Mock CRM/helpdesk | `integrations/mock_connectors_server.py` | Idempotent local destination receipts | Compose services | working |

@@ -14,7 +14,12 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
 from smartroute.integrations.connectors import RemoteReceipt, dispatch_remote, fetch_remote_record
-from smartroute.integrations.provider import active_provider_mode, classify_and_retrieve
+from smartroute.integrations.provider import (
+    active_provider_mode,
+    classify_and_retrieve,
+    extract_lead_fields,
+    polish_customer_reply,
+)
 from smartroute.models import Destination, FaqEntry, Intent
 from smartroute.redact import contact_on_file, redact_text
 from smartroute.routing import lead_complete
@@ -306,6 +311,10 @@ def parse_lead_updates(
     return parsed
 
 
+def _customer_reply(draft: str, *must_include: str) -> str:
+    return polish_customer_reply(draft, must_include=must_include)
+
+
 def re_search_int(pattern: str, text: str) -> Optional[int]:
     import re
 
@@ -382,6 +391,16 @@ def submit_turn(
 
     if existing and existing["intent"] == "sales" and faq is None:
         intent: Intent = "sales"
+    elif classification.direct_reply and faq is None:
+        # General conversation. Do not open another review case.
+        return TurnResult(
+            case_id=None,
+            intent="support",
+            status="answered",
+            reply=classification.direct_reply,
+            provider_mode=classification.provider_mode,
+            routing_reason="gemini_chat",
+        )
     elif faq is not None:
         # FAQ asked while already on a case thread — answer without changing routing.
         source_title = faq.title or faq.faq_id
@@ -417,6 +436,21 @@ def submit_turn(
     if requested_id:
         lead = _load_lead(conn, requested_id)
     lead = lead.merge(parse_lead_updates(text, budget, company_size, urgency, contact))
+    if intent == "sales" and lead.missing():
+        extracted = extract_lead_fields(text)
+        if extracted:
+            lead = lead.merge(
+                LeadFields(
+                    budget=extracted.get("budget") if isinstance(extracted.get("budget"), int) else None,
+                    company_size=(
+                        extracted.get("company_size")
+                        if isinstance(extracted.get("company_size"), int)
+                        else None
+                    ),
+                    urgency=extracted.get("urgency") if isinstance(extracted.get("urgency"), str) else None,
+                    contact=extracted.get("contact") if isinstance(extracted.get("contact"), str) else None,
+                )
+            )
 
     # Sales qualification across turns (preserve existing CRM flow).
     if intent == "sales":
@@ -427,9 +461,10 @@ def submit_turn(
         missing = lead.missing()
         if missing:
             _set_dispatch(conn, inquiry_id, None)
-            reply = (
-                "Thanks — I can connect you with sales once qualification is complete. "
-                + _prompt_for(missing[0])
+            ask = _prompt_for(missing[0])
+            reply = _customer_reply(
+                "Thanks — I can connect you with sales once qualification is complete. " + ask,
+                ask,
             )
             _add_turn(conn, inquiry_id, "assistant", reply)
             _upsert_case_state(
@@ -465,7 +500,7 @@ def submit_turn(
                 case_id=None,
                 intent="sales",
                 status="error",
-                reply=(
+                reply=_customer_reply(
                     "I collected your qualification details, but the CRM handoff did not "
                     "acknowledge. Please try again — no lead was filed."
                 ),
@@ -475,9 +510,11 @@ def submit_turn(
                 routing_reason="crm_handoff_failed",
             )
         _set_dispatch(conn, inquiry_id, destination)
-        reply = (
+        reply = _customer_reply(
             f"Qualified lead routed to CRM. Status: {receipt.status}. "
-            f"Reference: {receipt.remote_id}."
+            f"Reference: {receipt.remote_id}.",
+            receipt.status or "",
+            receipt.remote_id or "",
         )
         _add_turn(conn, inquiry_id, "assistant", reply)
         _upsert_case_state(
@@ -522,7 +559,7 @@ def submit_turn(
                     case_id=None,
                     intent="support",
                     status="error",
-                    reply=(
+                    reply=_customer_reply(
                         "I couldn't find an approved answer for that, and I wasn't able to "
                         "open a support case just now. Please try again."
                     ),
@@ -533,14 +570,16 @@ def submit_turn(
                 )
             _set_dispatch(conn, inquiry_id, destination)
             if reused:
-                reply = (
+                reply = _customer_reply(
                     f"I still don't have an approved FAQ answer for that. "
-                    f"Your existing case {inquiry_id} remains open with our support team."
+                    f"Your existing case {inquiry_id} remains open with our support team.",
+                    inquiry_id,
                 )
             else:
-                reply = (
+                reply = _customer_reply(
                     "I couldn't find an approved answer for that. "
-                    f"I've opened case {inquiry_id} for our support team."
+                    f"I've opened case {inquiry_id} for our support team.",
+                    inquiry_id,
                 )
             _add_turn(conn, inquiry_id, "assistant", reply)
             _upsert_case_state(
@@ -585,7 +624,7 @@ def submit_turn(
             case_id=None,
             intent="review",
             status="error",
-            reply=(
+            reply=_customer_reply(
                 "I couldn't route that for human review just now. Please try again — "
                 "no case was opened."
             ),
@@ -594,9 +633,10 @@ def submit_turn(
             routing_reason=reason,
         )
     _set_dispatch(conn, inquiry_id, destination)
-    reply = (
+    reply = _customer_reply(
         "Your message looks ambiguous, so a human reviewer will take it from here. "
-        f"I've opened case {inquiry_id}."
+        f"I've opened case {inquiry_id}.",
+        inquiry_id,
     )
     _add_turn(conn, inquiry_id, "assistant", reply)
     _upsert_case_state(

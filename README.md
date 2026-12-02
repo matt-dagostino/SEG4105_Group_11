@@ -2,7 +2,7 @@
 
 SmartRoute AI is a cloud-based customer-support and lead-routing platform for B2B service teams (SEG4105 Group 11, Fall 2026).
 
-The Docker Compose demo is **keyless by default** (`PROVIDER_MODE=mock`): customers chat in the UI, FAQs are grounded from an admin-managed knowledge base, sales leads are qualified across turns, and CRM/helpdesk handoffs hit local mock HTTP connectors with persisted receipts. Agents review cases, admins reply and close tickets, and approved FAQ answers can be added from the Knowledge UI. Optional OpenAI classification uses `PROVIDER_MODE=openai` plus `OPENAI_API_KEY` in `.env`.
+The Docker Compose demo is **keyless by default** (`PROVIDER_MODE=mock`): customers chat in the UI, FAQs are grounded from an admin-managed knowledge base, sales leads are qualified across turns, and CRM/helpdesk handoffs hit local mock HTTP connectors with persisted receipts. Agents review cases, admins reply and close tickets, and approved FAQ answers can be added from the Knowledge UI. Set `PROVIDER_MODE=gemini` with `GEMINI_API_KEY` (and optional `GEMINI_API_URL` or `GEMENI_API_URL`) to classify intents and write chat replies with Gemini. Approved FAQ answers stay verbatim. Optional OpenAI classification uses `PROVIDER_MODE=openai` plus `OPENAI_API_KEY`.
 
 ## One-command demo
 
@@ -59,7 +59,7 @@ docker compose down -v
 | Multi-turn intake / qualification | `src/smartroute/cases.py`, `POST /api/chat` | working |
 | FAQ answer + source | `routing.py` + `cases.py` + knowledge base | working |
 | Knowledge base (admin FAQ CRUD) | `knowledge.py`, `static/knowledge.*`, `/api/admin/faqs` | working |
-| Provider adapter (mock/openai) | `integrations/provider.py` | working (mock default) |
+| Provider adapter (mock/openai/gemini) | `integrations/provider.py` | working (mock default) |
 | Mock CRM/helpdesk HTTP + retry | `connectors.py`, `mock_connectors_server.py` | working |
 | Cases UI (filters, focused Open case) | `static/cases.*` | working |
 | Admin replies / resolve / complete / delete | `cases.py`, `static/admin.*`, `api.py` | working |
