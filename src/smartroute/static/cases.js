@@ -28,6 +28,7 @@ function setFocusMode(enabled) {
   const inbox = document.getElementById("inboxPanel");
   if (workspace) workspace.classList.toggle("is-focus", focusMode);
   if (inbox) inbox.hidden = focusMode;
+  document.body.classList.toggle("is-case-focus", focusMode);
 }
 
 function renderListState(html) {

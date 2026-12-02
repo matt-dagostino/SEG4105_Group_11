@@ -830,6 +830,38 @@ def list_cases(
     ]
 
 
+def add_case_reply(
+    conn: sqlite3.Connection,
+    inquiry_id: str,
+    *,
+    message: str,
+    actor: str = "admin",
+) -> dict[str, Any]:
+    """Append an admin reply to the case conversation thread."""
+    body = (message or "").strip()
+    if not body:
+        raise ValueError("message required")
+    detail = get_case_detail(conn, inquiry_id)
+    if detail is None:
+        raise KeyError(inquiry_id)
+    who = (actor or "admin").strip() or "admin"
+    # Avoid putting raw emails into the redacted transcript; keep a readable label.
+    label = who.split("@", 1)[0].strip() if "@" in who else who
+    if not label:
+        label = "admin"
+    _add_turn(conn, inquiry_id, "admin", f"{label}: {body}")
+    _upsert_case_state(
+        conn,
+        inquiry_id,
+        detail.get("status") or "open",
+        detail.get("provider_mode") or active_provider_mode(),
+    )
+    conn.commit()
+    updated = get_case_detail(conn, inquiry_id)
+    assert updated is not None
+    return updated
+
+
 def set_case_status(
     conn: sqlite3.Connection,
     inquiry_id: str,

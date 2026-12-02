@@ -152,11 +152,15 @@ select:focus-visible,
 
 .workspace.is-focus {
   grid-template-columns: minmax(0, 40rem);
-  justify-content: start;
+  justify-content: center;
 }
 
 .workspace.is-focus #inboxPanel {
   display: none;
+}
+
+body.is-case-focus .shell {
+  max-width: 52rem;
 }
 
 .panel {
@@ -706,6 +710,27 @@ textarea {
 }
 
 .case-filters label > * { margin-top: 0.3rem; width: 100%; }
+
+.admin-reply {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.admin-reply label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+.admin-reply textarea {
+  margin-top: 0.3rem;
+  width: 100%;
+  min-height: 6rem;
+  resize: vertical;
+}
 
 .admin-actions {
   margin-top: var(--space-4);

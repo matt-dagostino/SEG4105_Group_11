@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from smartroute.cases import (  # noqa: E402
+    add_case_reply,
     delete_case,
     get_case_detail,
     list_cases,
@@ -139,6 +140,27 @@ class AppFeatureTestCase(unittest.TestCase):
         self.assertEqual(detail["destination"], "review_queue")
         self.assertEqual(detail["overrides"][0]["actor"], "admin@example.com")
         self.assertEqual(detail["status"], "taken_over")
+
+    def test_admin_can_reply_to_case(self) -> None:
+        opened = submit_turn(
+            self.conn,
+            self.faqs,
+            "My SSO login keeps failing after the last password reset",
+        )
+        updated = add_case_reply(
+            self.conn,
+            opened.case_id,
+            message="We reset your SSO session — try signing in again.",
+            actor="admin@example.com",
+        )
+        admin_turns = [
+            turn
+            for turn in updated["history"]
+            if turn["role"] == "admin"
+            and "try signing in again" in (turn["body_redacted"] or "")
+        ]
+        self.assertEqual(len(admin_turns), 1)
+        self.assertTrue(admin_turns[0]["body_redacted"].startswith("admin:"))
 
     def test_admin_resolve_complete_delete_and_filter(self) -> None:
         support = submit_turn(

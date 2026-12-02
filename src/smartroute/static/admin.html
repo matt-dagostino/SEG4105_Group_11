@@ -12,7 +12,7 @@
       <div class="brand-block">
         <p class="brand">SmartRoute AI</p>
         <h1 class="page-title">Admin</h1>
-        <p class="page-sub">Filter cases, mark them resolved or completed, delete them, or override routing. Writes need the admin token.</p>
+        <p class="page-sub">Reply to tickets, filter cases, mark them resolved or completed, delete them, or override routing. Writes need the admin token.</p>
       </div>
       <nav class="nav" aria-label="Primary">
         <a href="/ui" data-nav="/ui">Chat</a>
@@ -73,8 +73,17 @@
           <h2>Case actions</h2>
         </div>
         <div id="detail">
-          <p class="detail-empty">Select a case to update its status, delete it, or override the destination.</p>
+          <p class="detail-empty">Select a case to reply, update its status, delete it, or override the destination.</p>
         </div>
+
+        <form id="replyForm" class="admin-reply" hidden>
+          <h3 class="section-label" style="margin-bottom: 0.75rem">Reply to customer</h3>
+          <label>Message
+            <textarea id="replyMessage" rows="4" required placeholder="Write a reply that will appear on the case thread…"></textarea>
+          </label>
+          <button class="btn btn-primary" type="submit">Send reply</button>
+          <div id="replyResult" class="state-box" hidden style="margin-top: 0.75rem"></div>
+        </form>
 
         <div id="lifecycleActions" class="admin-actions" hidden>
           <h3 class="section-label">Lifecycle</h3>

@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from smartroute import __version__
 from smartroute.cases import (
+    add_case_reply,
     delete_case,
     get_case_detail,
     list_cases,
@@ -315,6 +316,27 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                         state.conn,
                         case_id,
                         status=status,
+                        actor=actor,
+                    )
+                self._send(200, result)
+                return
+
+            if path.startswith("/api/admin/cases/") and path.endswith("/reply"):
+                if not self._authorized():
+                    self._send(403, {"error": "unauthorized"})
+                    return
+                case_id = path.split("/")[4]
+                payload = self._read_json()
+                message = str(payload.get("message") or "").strip()
+                actor = str(payload.get("actor") or "admin").strip() or "admin"
+                if not message:
+                    self._send(400, {"error": "message required"})
+                    return
+                with state.lock:
+                    result = add_case_reply(
+                        state.conn,
+                        case_id,
+                        message=message,
                         actor=actor,
                     )
                 self._send(200, result)

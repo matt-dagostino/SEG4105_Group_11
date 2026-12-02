@@ -40,6 +40,33 @@ function showLifecycleMessage(ok, text) {
   box.textContent = text;
 }
 
+function showReplyMessage(ok, text) {
+  const box = document.getElementById("replyResult");
+  box.hidden = false;
+  box.className = ok ? "state-box" : "state-box error";
+  box.textContent = text;
+}
+
+function renderThread(history) {
+  if (!history || !history.length) {
+    return `<div class="state-box">No conversation turns were stored for this case.</div>`;
+  }
+  return `<div class="thread">${history
+    .map((turn) => {
+      const role = turn.role || "system";
+      return `
+        <article class="msg ${escapeHtml(role)}">
+          <div class="msg-top">
+            <span class="msg-speaker">${escapeHtml(speakerLabel(role))}</span>
+            <span class="msg-time">${escapeHtml(formatWhen(turn.created_at))}</span>
+          </div>
+          <p class="msg-body">${escapeHtml(turn.body_redacted || "")}</p>
+        </article>
+      `;
+    })
+    .join("")}</div>`;
+}
+
 function renderCaseRow(item) {
   const selected = item.case_id === selectedCaseId ? " is-selected" : "";
   const dest = destinationLabel(item.destination);
@@ -100,8 +127,11 @@ function clearSelection() {
   document.getElementById("overrideCase").value = "";
   document.getElementById("lifecycleActions").hidden = true;
   document.getElementById("lifecycleResult").hidden = true;
+  document.getElementById("replyForm").hidden = true;
+  document.getElementById("replyResult").hidden = true;
+  document.getElementById("replyMessage").value = "";
   document.getElementById("detail").innerHTML =
-    `<p class="detail-empty">Select a case to update its status, delete it, or override the destination.</p>`;
+    `<p class="detail-empty">Select a case to reply, update its status, delete it, or override the destination.</p>`;
   paintList(lastCases);
 }
 
@@ -110,6 +140,8 @@ async function showCase(caseId, { reloadList = true } = {}) {
   document.getElementById("overrideCase").value = caseId;
   document.getElementById("lifecycleActions").hidden = false;
   document.getElementById("lifecycleResult").hidden = true;
+  document.getElementById("replyForm").hidden = false;
+  document.getElementById("replyResult").hidden = true;
   if (reloadList) paintList(lastCases);
 
   const detail = document.getElementById("detail");
@@ -142,11 +174,49 @@ async function showCase(caseId, { reloadList = true } = {}) {
       <strong>Why it was routed</strong>
       ${escapeHtml(explainRouting(payload))}
     </div>
+    <p class="section-label">Conversation</p>
+    ${renderThread(payload.history)}
     <details class="tech-details">
       <summary>Technical details</summary>
       <pre>${escapeHtml(JSON.stringify(payload, null, 2))}</pre>
     </details>
   `;
+}
+
+async function sendReply(event) {
+  event.preventDefault();
+  const result = document.getElementById("replyResult");
+  const message = document.getElementById("replyMessage").value.trim();
+  if (!selectedCaseId) {
+    showReplyMessage(false, "Select a case first.");
+    return;
+  }
+  if (!token()) {
+    showReplyMessage(false, "Enter an admin token to send a reply.");
+    return;
+  }
+  if (!message) {
+    showReplyMessage(false, "Write a reply message first.");
+    return;
+  }
+
+  const response = await fetch(
+    `/api/admin/cases/${encodeURIComponent(selectedCaseId)}/reply`,
+    {
+      method: "POST",
+      headers: authHeaders(true),
+      body: JSON.stringify({ message, actor: actor() }),
+    }
+  );
+  const payload = await response.json();
+  if (!response.ok) {
+    showReplyMessage(false, payload.error || "Reply failed");
+    return;
+  }
+  document.getElementById("replyMessage").value = "";
+  showReplyMessage(true, "Reply sent.");
+  await loadCases({ keepSelection: true });
+  result.hidden = false;
 }
 
 async function setStatus(status) {
@@ -202,6 +272,7 @@ async function deleteSelectedCase() {
   selectedCaseId = null;
   document.getElementById("overrideCase").value = "";
   document.getElementById("lifecycleActions").hidden = true;
+  document.getElementById("replyForm").hidden = true;
   document.getElementById("detail").innerHTML =
     `<p class="detail-empty">Deleted ${escapeHtml(caseId)}. Select another case, or adjust filters.</p>`;
   showLifecycleMessage(true, `Deleted ${caseId}.`);
@@ -219,6 +290,7 @@ document.getElementById("clearFilters").addEventListener("click", () => {
   document.getElementById("filterQuery").value = "";
   loadCases({ keepSelection: true });
 });
+document.getElementById("replyForm").addEventListener("submit", sendReply);
 document.getElementById("resolveBtn").addEventListener("click", () => setStatus("resolved"));
 document.getElementById("completeBtn").addEventListener("click", () => setStatus("completed"));
 document.getElementById("deleteBtn").addEventListener("click", deleteSelectedCase);
