@@ -42,10 +42,13 @@ def _post_json(
     payload: dict[str, Any],
     *,
     fail_once: bool = False,
+    idempotency_key: Optional[str] = None,
 ) -> dict[str, Any]:
     headers = {"Content-Type": "application/json"}
     if fail_once:
         headers["X-Simulate-Lost-Ack"] = "1"
+    if idempotency_key:
+        headers["Idempotency-Key"] = idempotency_key
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -93,14 +96,34 @@ def dispatch_remote(
             attempt=attempt,
         )
 
-    url = f"{base}/records"
-    body = {
-        "inquiry_id": inquiry_id,
-        "destination": destination,
-        "payload": payload,
-    }
+    # Phase 2 contract: helpdesk POST /tickets with stable idempotency key;
+    # CRM keeps /records. Both mocks honor the same inquiry_id key.
+    if destination == "helpdesk":
+        url = f"{base}/tickets"
+        body = {
+            "inquiry_id": inquiry_id,
+            "case_id": inquiry_id,
+            "question": payload.get("message_redacted") or payload.get("message"),
+            "escalation_reason": payload.get("routing_reason")
+            or "unsupported_faq_no_approved_answer",
+            "destination": destination,
+            "payload": payload,
+            "idempotency_key": inquiry_id,
+        }
+    else:
+        url = f"{base}/records"
+        body = {
+            "inquiry_id": inquiry_id,
+            "destination": destination,
+            "payload": payload,
+        }
     try:
-        response = _post_json(url, body, fail_once=simulate_lost_ack and attempt == 1)
+        response = _post_json(
+            url,
+            body,
+            fail_once=simulate_lost_ack and attempt == 1,
+            idempotency_key=inquiry_id if destination == "helpdesk" else None,
+        )
         return RemoteReceipt(
             inquiry_id=inquiry_id,
             destination=destination,
@@ -137,9 +160,16 @@ def fetch_remote_record(destination: Destination, inquiry_id: str) -> Optional[d
     base = crm_base_url() if destination == "crm" else helpdesk_base_url()
     if not base or destination == "review_queue":
         return None
-    req = urllib.request.Request(f"{base}/records/{inquiry_id}", method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception:  # noqa: BLE001
-        return None
+    paths = (
+        [f"/tickets/{inquiry_id}", f"/records/{inquiry_id}"]
+        if destination == "helpdesk"
+        else [f"/records/{inquiry_id}"]
+    )
+    for path in paths:
+        req = urllib.request.Request(f"{base}{path}", method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+    return None

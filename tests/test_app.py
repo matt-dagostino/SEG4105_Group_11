@@ -137,10 +137,29 @@ class AppFeatureTestCase(unittest.TestCase):
         )
         self.assertEqual(overridden["previous_destination"], "helpdesk")
         self.assertEqual(overridden["new_destination"], "review_queue")
+        # FR-04 / acceptance: admin sees previous assignment and new owner.
+        self.assertEqual(overridden["previous_owner"], "Support agent")
+        self.assertEqual(overridden["new_owner"], "Human review queue")
         detail = get_case_detail(self.conn, result.case_id)
         self.assertEqual(detail["destination"], "review_queue")
+        self.assertEqual(detail["owner"], "Human review queue")
         self.assertEqual(detail["overrides"][0]["actor"], "admin@example.com")
+        self.assertEqual(detail["overrides"][0]["new_owner"], "Human review queue")
         self.assertEqual(detail["status"], "taken_over")
+
+    def test_performance_report_counts(self) -> None:
+        from smartroute.cases import performance_report
+
+        submit_turn(
+            self.conn,
+            self.faqs,
+            "My SSO login keeps failing after the last password reset",
+        )
+        submit_turn(self.conn, self.faqs, "Hello there, just checking in")
+        report = performance_report(self.conn)
+        self.assertGreaterEqual(report["inquiries"], 2)
+        self.assertIn("support", report["by_intent"])
+        self.assertIn("helpdesk", report["by_destination"])
 
     def test_knowledge_base_faq_is_used_by_chat(self) -> None:
         created = upsert_faq(
@@ -329,6 +348,169 @@ class AuthApiTestCase(unittest.TestCase):
             self.assertTrue(allowed._authorized())
         finally:
             api_module.ADMIN_TOKEN = previous
+
+
+class Phase2ContractApiTestCase(unittest.TestCase):
+    """Figure 6 contract: POST /inquiries → 202 pending; GET /cases/{id} + receipt."""
+
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self._tmpdir.name) / "contract.db"
+        os.environ["PROVIDER_MODE"] = "mock"
+        os.environ["DATABASE_PATH"] = str(self.db_path)
+        os.environ["FAQ_PATH"] = str(ROOT / "data" / "faq_seed.json")
+        os.environ["DEMO_OPEN_CASE_READ"] = "true"
+        os.environ.pop("CRM_URL", None)
+        os.environ.pop("HELPDESK_URL", None)
+
+        from smartroute import api as api_module
+
+        api_module.STATE = None
+        api_module.DB_PATH = self.db_path
+        api_module.FAQ_PATH = ROOT / "data" / "faq_seed.json"
+        api_module.DEMO_OPEN_CASE_READ = True
+        self.api = api_module
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), api_module.SmartRouteHandler)
+        self.port = self.httpd.server_address[1]
+        self.base = f"http://127.0.0.1:{self.port}"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        if self.api.STATE is not None:
+            self.api.STATE.close()
+            self.api.STATE = None
+        self._tmpdir.cleanup()
+
+    def _json(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        import urllib.request
+
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base}{path}",
+            data=data,
+            headers={"Content-Type": "application/json"} if body is not None else {},
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            if hasattr(exc, "code") and hasattr(exc, "read"):
+                payload = json.loads(exc.read().decode("utf-8"))
+                return int(exc.code), payload
+            raise
+
+    def test_blank_message_returns_400(self) -> None:
+        code, payload = self._json("POST", "/inquiries", {"client_message_id": "x", "message": "  "})
+        self.assertEqual(code, 400)
+        self.assertIn("message", payload["error"])
+
+    def test_unsupported_faq_returns_202_with_status_url(self) -> None:
+        code, payload = self._json(
+            "POST",
+            "/inquiries",
+            {
+                "client_message_id": "demo-42",
+                "message": "Can I reset all employee passwords?",
+            },
+        )
+        self.assertEqual(code, 202)
+        self.assertEqual(payload["status"], "pending")
+        self.assertEqual(payload["case_id"], "demo-42")
+        self.assertEqual(payload["destination"], "helpdesk")
+        self.assertEqual(payload["status_url"], "/cases/demo-42")
+
+        code, detail = self._json("GET", "/cases/demo-42")
+        self.assertEqual(code, 200)
+        self.assertEqual(detail["case_id"], "demo-42")
+        self.assertEqual(detail["destination"], "helpdesk")
+        self.assertEqual(detail["owner"], "Support agent")
+        self.assertTrue(detail.get("receipt") or detail.get("receipts"))
+
+    def test_faq_answer_returns_200_with_source(self) -> None:
+        code, payload = self._json(
+            "POST",
+            "/inquiries",
+            {"message": "Hi, what is your refund policy for unused seats?"},
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(payload["status"], "answered")
+        self.assertIn("Refunds are available", payload["answer"])
+        self.assertEqual(payload["source"], "Refund policy")
+
+
+class HelpdeskTicketContractTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmpdir = tempfile.TemporaryDirectory()
+        db_path = Path(cls._tmpdir.name) / "helpdesk.db"
+        mock_server.ROLE = "helpdesk"
+        mock_server.DB_PATH = db_path
+        mock_server.CONN = None
+        mock_server._fail_once.clear()
+        mock_server.get_conn()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), mock_server.Handler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        if mock_server.CONN is not None:
+            mock_server.CONN.close()
+            mock_server.CONN = None
+        cls._tmpdir.cleanup()
+
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self._tmpdir.name) / "app.db"
+        self.conn = sqlite3.connect(self.db_path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        migrate(self.conn)
+        self.faqs = load_faq_seed(ROOT / "data" / "faq_seed.json")
+        seed_faqs(self.conn, self.faqs)
+        os.environ["PROVIDER_MODE"] = "mock"
+        os.environ["HELPDESK_URL"] = f"http://127.0.0.1:{self.port}"
+        os.environ.pop("CRM_URL", None)
+
+    def tearDown(self) -> None:
+        self.conn.close()
+        self._tmpdir.cleanup()
+        os.environ.pop("HELPDESK_URL", None)
+
+    def test_helpdesk_external_receipt_via_tickets(self) -> None:
+        result = submit_turn(
+            self.conn,
+            self.faqs,
+            "My SSO login keeps failing after the last password reset",
+            simulate_lost_ack=True,
+        )
+        self.assertEqual(result.destination, "helpdesk")
+        self.assertTrue(result.receipt["acknowledged"])
+        self.assertEqual(result.receipt["attempt"], 2)
+
+        import urllib.request
+
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{self.port}/tickets/{result.case_id}",
+            timeout=5,
+        ) as resp:
+            remote = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(remote["remote_id"], f"helpdesk-{result.case_id}")
+
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{self.port}/tickets",
+            timeout=5,
+        ) as resp:
+            listing = json.loads(resp.read().decode("utf-8"))
+        matches = [r for r in listing["records"] if r["inquiry_id"] == result.case_id]
+        self.assertEqual(len(matches), 1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,39 @@
+// Phase 2 Level-0 — triage, routing, management + stores D1/D2
+digraph level0 {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  P1 [label="1.0 Triage and Answer"];
+  P2 [label="2.0 Route and Track"];
+  P3 [label="3.0 Manage and Report"];
+  D1 [label="D1 FAQ Knowledge", shape=cylinder];
+  D2 [label="D2 Case / Dispatch", shape=cylinder];
+
+  Customer [label="Customer", shape=ellipse];
+  Support [label="Support agent", shape=ellipse];
+  Sales [label="Sales rep", shape=ellipse];
+  CRM [label="CRM / helpdesk", shape=ellipse];
+  LLM [label="LLM provider", shape=ellipse];
+  Admin [label="Administrator", shape=ellipse];
+
+  Customer -> P1 [label="F1"];
+  P1 -> Customer [label="F1"];
+  P1 -> D1;
+  D1 -> P1;
+  P1 -> LLM [label="F5"];
+  LLM -> P1;
+  P1 -> P2 [label="intent + fields"];
+  P2 -> P1 [label="follow-up"];
+  P2 -> D2;
+  D2 -> P2;
+  P2 -> CRM [label="F4"];
+  CRM -> P2;
+  P2 -> Support [label="F2"];
+  Support -> P2;
+  P2 -> Sales [label="F3"];
+  Sales -> P2;
+  D2 -> P3;
+  Admin -> P3 [label="F6"];
+  P3 -> Admin;
+  P3 -> D1 [label="FAQ edits"];
+  P3 -> P2 [label="override"];
+}

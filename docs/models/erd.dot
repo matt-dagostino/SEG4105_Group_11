@@ -1,0 +1,10 @@
+// Phase 2 SQLite ERD — faq / inquiry / dispatch
+digraph erd {
+  rankdir=LR;
+  node [shape=record];
+  faq [label="{faq|faq_id PK\lanswer\l}"];
+  inquiry [label="{inquiry|inquiry_id PK\lintent\lfaq_id FK\l}"];
+  dispatch [label="{dispatch|inquiry_id PK/FK\ldestination\l}"];
+  faq -> inquiry [label="1:N", arrowhead=crow];
+  inquiry -> dispatch [label="0..1", arrowhead=crow];
+}

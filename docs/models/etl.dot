@@ -1,0 +1,10 @@
+// Schema-on-write ETL pipeline
+digraph etl {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  Extract [label="Extract\nfixtures.json + FAQ seed"];
+  Transform [label="Transform\nvalidate + classify + match"];
+  Load [label="Load\nSQLite transaction"];
+  Consume [label="Consume\njoined routing report"];
+  Extract -> Transform -> Load -> Consume;
+}

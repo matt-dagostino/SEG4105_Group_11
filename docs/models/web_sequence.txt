@@ -1,0 +1,8 @@
+Phase 2 unsupported-FAQ handoff sequence
+
+1. Customer → SmartRoute: POST /inquiries {client_message_id, message}
+2. SmartRoute → Customer: 202 case_id, status=pending, status_url
+3. SmartRoute → Helpdesk: POST /tickets + Idempotency-Key
+4. Helpdesk → SmartRoute: receipt / remote_id (or lost ack → retry)
+5. Customer → SmartRoute: GET /cases/{id}
+6. SmartRoute → Customer: case state + receipt once acknowledged

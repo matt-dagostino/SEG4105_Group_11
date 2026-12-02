@@ -1,0 +1,13 @@
+Phase 2 controlled stub (inject HTTP 503 on request 4)
+successes=9/10 (90.0%)
+Note: 90% measures the deliberately perturbed stub; target remains >=99.5%.
+{"elapsed_ms": 1.68, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.76, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.68, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 25.95, "error": "HTTPError:503", "status_code": 503, "success": false, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.95, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.76, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.86, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.93, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.81, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}
+{"elapsed_ms": 0.77, "error": null, "status_code": 200, "success": true, "url": "http://127.0.0.1:18838/health", "utc": "2026-12-02T22:47:12+00:00"}

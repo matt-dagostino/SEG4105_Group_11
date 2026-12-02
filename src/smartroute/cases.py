@@ -32,6 +32,19 @@ def _now() -> str:
 
 REQUIRED_LEAD_FIELDS = ("budget", "company_size", "urgency", "contact")
 
+# Phase 2 acceptance: after override, admin must see the new owner.
+OWNER_BY_DESTINATION: dict[str, str] = {
+    "crm": "Sales representative",
+    "helpdesk": "Support agent",
+    "review_queue": "Human review queue",
+}
+
+
+def owner_for_destination(destination: Optional[str]) -> Optional[str]:
+    if not destination:
+        return None
+    return OWNER_BY_DESTINATION.get(destination, destination)
+
 
 @dataclass
 class LeadFields:
@@ -237,11 +250,19 @@ def _record_receipt(conn: sqlite3.Connection, receipt: RemoteReceipt) -> None:
     )
 
 
-def _handoff_payload(inquiry_id: str, intent: Intent, lead: LeadFields, message: str) -> dict[str, Any]:
+def _handoff_payload(
+    inquiry_id: str,
+    intent: Intent,
+    lead: LeadFields,
+    message: str,
+    *,
+    routing_reason: Optional[str] = None,
+) -> dict[str, Any]:
     return {
         "inquiry_id": inquiry_id,
         "intent": intent,
         "message_redacted": redact_text(message),
+        "routing_reason": routing_reason,
         "budget": lead.budget,
         "company_size": lead.company_size,
         "urgency": lead.urgency,
@@ -491,7 +512,13 @@ def submit_turn(
             conn,
             inquiry_id,
             destination,
-            _handoff_payload(inquiry_id, intent, lead, text),
+            _handoff_payload(
+                inquiry_id,
+                intent,
+                lead,
+                text,
+                routing_reason="qualified_crm_lead",
+            ),
             simulate_lost_ack=simulate_lost_ack,
         )
         if not receipt.acknowledged:
@@ -550,7 +577,9 @@ def submit_turn(
                 conn,
                 inquiry_id,
                 destination,
-                _handoff_payload(inquiry_id, intent, lead, text),
+                _handoff_payload(
+                    inquiry_id, intent, lead, text, routing_reason=reason
+                ),
                 simulate_lost_ack=simulate_lost_ack,
             )
             if not receipt.acknowledged:
@@ -615,7 +644,7 @@ def submit_turn(
         conn,
         inquiry_id,
         destination,
-        _handoff_payload(inquiry_id, intent, lead, text),
+        _handoff_payload(inquiry_id, intent, lead, text, routing_reason=reason),
         simulate_lost_ack=False,
     )
     if not receipt.acknowledged:
@@ -758,6 +787,14 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
         ),
         "",
     )
+    latest_receipt = dict(receipts[-1]) if receipts else None
+    override_rows = []
+    for item in overrides:
+        entry = dict(item)
+        entry["previous_owner"] = owner_for_destination(entry.get("previous_destination"))
+        entry["new_owner"] = owner_for_destination(entry.get("new_destination"))
+        override_rows.append(entry)
+
     return {
         "case_id": row["inquiry_id"],
         "intent": row["intent"],
@@ -765,6 +802,7 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
         "answer": row["answer"],
         "source": source_title,
         "destination": row["destination"],
+        "owner": owner_for_destination(row["destination"]),
         "status": row["status"] or "open",
         "routing_reason": row["routing_reason"],
         "provider_mode": row["provider_mode"] or active_provider_mode(),
@@ -785,8 +823,9 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
             ).missing(),
         },
         "history": history,
+        "receipt": latest_receipt,
         "receipts": [dict(item) for item in receipts],
-        "overrides": [dict(item) for item in overrides],
+        "overrides": override_rows,
     }
 
 
@@ -940,16 +979,14 @@ def delete_case(conn: sqlite3.Connection, inquiry_id: str) -> dict[str, Any]:
     detail = get_case_detail(conn, inquiry_id)
     if detail is None:
         raise KeyError(inquiry_id)
-    for table in (
-        "case_turn",
-        "dispatch_receipt",
-        "route_override",
-        "lead_profile",
-        "case_state",
-        "dispatch",
-        "inquiry",
-    ):
-        conn.execute(f"DELETE FROM {table} WHERE inquiry_id = ?", (inquiry_id,))
+    # Explicit statements keep static_check happy (no dynamic SQL).
+    conn.execute("DELETE FROM case_turn WHERE inquiry_id = ?", (inquiry_id,))
+    conn.execute("DELETE FROM dispatch_receipt WHERE inquiry_id = ?", (inquiry_id,))
+    conn.execute("DELETE FROM route_override WHERE inquiry_id = ?", (inquiry_id,))
+    conn.execute("DELETE FROM lead_profile WHERE inquiry_id = ?", (inquiry_id,))
+    conn.execute("DELETE FROM case_state WHERE inquiry_id = ?", (inquiry_id,))
+    conn.execute("DELETE FROM dispatch WHERE inquiry_id = ?", (inquiry_id,))
+    conn.execute("DELETE FROM inquiry WHERE inquiry_id = ?", (inquiry_id,))
     conn.commit()
     return {"deleted": True, "case_id": inquiry_id}
 
@@ -1007,9 +1044,51 @@ def override_route(
     return {
         "case_id": inquiry_id,
         "previous_destination": previous,
+        "previous_owner": owner_for_destination(previous),
         "new_destination": new_destination,
+        "new_owner": owner_for_destination(new_destination),
         "actor": actor,
         "reason": reason,
         "receipt": _receipt_dict(receipt),
         "remote": fetch_remote_record(new_destination, inquiry_id),
+    }
+
+
+def performance_report(conn: sqlite3.Connection) -> dict[str, Any]:
+    """F6 admin performance snapshot: counts by intent, destination, and status."""
+
+    def _counts(sql: str) -> dict[str, int]:
+        rows = conn.execute(sql).fetchall()
+        return {str(row[0] or "none"): int(row[1]) for row in rows}
+
+    by_intent = _counts(
+        "SELECT intent, COUNT(*) FROM inquiry GROUP BY intent ORDER BY intent"
+    )
+    by_destination = _counts(
+        "SELECT COALESCE(d.destination, 'none'), COUNT(*) "
+        "FROM inquiry AS i LEFT JOIN dispatch AS d ON d.inquiry_id = i.inquiry_id "
+        "GROUP BY d.destination ORDER BY 1"
+    )
+    by_status = _counts(
+        "SELECT COALESCE(cs.status, 'none'), COUNT(*) "
+        "FROM inquiry AS i LEFT JOIN case_state AS cs ON cs.inquiry_id = i.inquiry_id "
+        "GROUP BY cs.status ORDER BY 1"
+    )
+    receipt_ok = conn.execute(
+        "SELECT COUNT(*) FROM dispatch_receipt WHERE status = 'acknowledged'"
+    ).fetchone()[0]
+    receipt_fail = conn.execute(
+        "SELECT COUNT(*) FROM dispatch_receipt WHERE status != 'acknowledged'"
+    ).fetchone()[0]
+    overrides = conn.execute("SELECT COUNT(*) FROM route_override").fetchone()[0]
+    faqs = conn.execute("SELECT COUNT(*) FROM faq").fetchone()[0]
+    return {
+        "generated_at": _now(),
+        "inquiries": sum(by_intent.values()),
+        "faqs": faqs,
+        "by_intent": by_intent,
+        "by_destination": by_destination,
+        "by_status": by_status,
+        "receipts": {"acknowledged": int(receipt_ok), "other": int(receipt_fail)},
+        "overrides": int(overrides),
     }

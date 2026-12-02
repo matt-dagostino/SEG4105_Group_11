@@ -13,8 +13,9 @@
 | Admin auth | `api.py` `X-Admin-Token` / `ADMIN_TOKEN` | Authorize override and case listing | env config | working |
 
 ## 2. External Interfaces & APIs
-- **Customer:** `GET /ui`, `POST /api/chat`, `GET /api/cases/{id}`
-- **Admin:** `GET /admin`, `GET /api/admin/cases`, `POST /api/admin/cases/{id}/override` (token required)
-- **Phase 2 ETL:** `POST /inquiries`, `POST /batch`, `GET /inquiries/{id}`, `GET /report`
-- **Mocks:** `mock-crm:8091/records`, `mock-helpdesk:8092/records`
+- **Customer:** `GET /ui`, `POST /api/chat`, `GET /api/cases/{id}`, `GET /cases/{id}` (state + receipt)
+- **Admin:** `GET /admin`, `GET /api/admin/cases`, `POST /api/admin/cases/{id}/override` (token; returns new owner), `GET /api/admin/report`
+- **Phase 2 contract / ETL:** `POST /inquiries` (202 pending + `status_url` for handoffs; 200 FAQ answer), `POST /batch`, `GET /inquiries/{id}`, `GET /report`
+- **Mocks:** `mock-crm:8091/records`, `mock-helpdesk:8092/tickets` (Idempotency-Key)
 - **Health:** `GET /health` exposes `provider_mode`
+- **Models:** `docs/models/*.dot`, `docs/models/web_sequence.py`

@@ -18,6 +18,12 @@ const DESTINATION_LABELS = {
   review_queue: "Human review",
 };
 
+const OWNER_LABELS = {
+  crm: "Sales representative",
+  helpdesk: "Support agent",
+  review_queue: "Human review queue",
+};
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -47,6 +53,14 @@ function statusLabel(status) {
 function destinationLabel(destination) {
   if (!destination) return null;
   return DESTINATION_LABELS[destination] || destination;
+}
+
+function ownerLabel(destinationOrOwner) {
+  if (!destinationOrOwner) return null;
+  return (
+    OWNER_LABELS[destinationOrOwner] ||
+    destinationOrOwner
+  );
 }
 
 function speakerLabel(role) {

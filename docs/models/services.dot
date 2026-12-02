@@ -1,0 +1,24 @@
+// Proposed microservice boundaries (demo stays monolithic + mocks)
+digraph services {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  Intake [label="Intake API\n(customer request / status)"];
+  Triage [label="Triage\n(intent + FAQ source)"];
+  Routing [label="Routing\n(qualification + destination)"];
+  Worker [label="Integration worker\n(delivery + receipts)"];
+  CaseStore [label="Case / dispatch store", shape=cylinder];
+  FAQ [label="FAQ store", shape=cylinder];
+  CRM [label="CRM", style=dashed];
+  Helpdesk [label="Helpdesk", style=dashed];
+  LLM [label="LLM provider", style=dashed];
+
+  Intake -> Triage;
+  Triage -> FAQ;
+  Triage -> LLM;
+  Triage -> Routing;
+  Routing -> CaseStore;
+  Routing -> Worker;
+  Worker -> CRM;
+  Worker -> Helpdesk;
+  Worker -> CaseStore;
+}

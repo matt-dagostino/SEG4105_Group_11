@@ -51,22 +51,26 @@ docker compose down
 docker compose down -v
 ```
 
-## Feature map (repo reality)
+## Feature map (aligned to Phase 2 report)
 
 | Feature | Path | Status |
 | --- | --- | --- |
-| Batch ETL + fixtures | `src/smartroute/pipeline.py` | working |
+| Batch ETL + fixtures (Q01–Q06) | `src/smartroute/pipeline.py` | working |
+| Phase 2 web contract | `POST /inquiries` (202 pending + `status_url`), `GET /cases/{id}` | working |
 | Multi-turn intake / qualification | `src/smartroute/cases.py`, `POST /api/chat` | working |
-| FAQ answer + source | `routing.py` + `cases.py` + knowledge base | working |
+| FAQ answer + source citation | `routing.py` + `cases.py` + knowledge base | working |
 | Knowledge base (admin FAQ CRUD) | `knowledge.py`, `static/knowledge.*`, `/api/admin/faqs` | working |
 | Provider adapter (mock/openai/gemini) | `integrations/provider.py` | working (mock default) |
-| Mock CRM/helpdesk HTTP + retry | `connectors.py`, `mock_connectors_server.py` | working |
+| Mock CRM `/records` + helpdesk `/tickets` + retry | `connectors.py`, `mock_connectors_server.py` | working |
 | Cases UI (filters, focused Open case) | `static/cases.*` | working |
 | Admin replies / resolve / complete / delete | `cases.py`, `static/admin.*`, `api.py` | working |
-| Admin UI + token auth + override | `static/admin.*`, `api.py` | working |
-| Customer UI | `static/customer.*` | working |
+| Admin override + previous/new **owner** | `static/admin.*`, `api.py` | working |
+| Admin performance report (F6) | `GET /api/admin/report` | working |
+| Reliability replay (100×) | `scripts/reliability_replay.py` | working |
+| Availability probe helper | `scripts/availability_probe.py` | working |
+| Graphviz models (F1–F6 / ETL / ERD) | `docs/models/*.dot` | working |
 | Schedule simulation | `scripts/simulate.py` | working |
-| Live holdout accuracy / uptime SLOs | — | not measured here |
+| Live holdout accuracy / hosted uptime SLOs | — | not measured here (as Phase 2 states) |
 
 ## Inquiry flows
 
@@ -76,8 +80,10 @@ docker compose down -v
 4. **Ambiguous** — no sales/support tokens → `review_queue`.
 5. **Admin reply** — authorized admin posts a reply onto the case thread (`POST /api/admin/cases/{id}/reply`).
 6. **Admin lifecycle** — mark `resolved` / `completed`, or fully delete a case (token-gated).
-7. **Admin override** — authorized `X-Admin-Token` changes destination; unauthorized requests return 403. Actor, timestamp, previous/new assignment, and reason persist.
-8. **Knowledge edit** — admins add/update/delete FAQ rows (phrase, paraphrases, excludes, answer); chat reloads the in-memory knowledge set immediately.
+7. **Admin override** — authorized `X-Admin-Token` changes destination; unauthorized requests return 403. Actor, timestamp, previous/new destination **and owner** (Sales / Support / Review), and reason persist.
+8. **Performance report** — Admin panel + `GET /api/admin/report` shows intent/destination/status and receipt counts (F6).
+9. **Knowledge edit** — admins add/update/delete FAQ rows (phrase, paraphrases, excludes, answer); chat reloads the in-memory knowledge set immediately.
+10. **Phase 2 handoff contract** — `POST /inquiries` with `client_message_id` returns `202` + `status_url`; `GET /cases/{id}` returns case state and receipt after acknowledgement.
 
 **Batch vs chat:** Phase 2 fixture ETL still maps incomplete sales (Q03) to `review_queue` in one shot. Chat deliberately keeps the case open for multi-turn qualification instead.
 

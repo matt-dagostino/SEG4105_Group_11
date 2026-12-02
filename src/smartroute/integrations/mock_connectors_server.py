@@ -72,56 +72,49 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b"{}"
         return json.loads(raw.decode("utf-8") or "{}")
 
-    def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
+    def _get_record(self, inquiry_id: str) -> None:
         conn = get_conn()
-        if path == "/health":
-            self._send(200, {"service": f"mock-{ROLE}", "status": "ok"})
-            return
-        if path.startswith("/records/"):
-            inquiry_id = path.split("/", 2)[2]
-            with _lock:
-                row = conn.execute(
-                    "SELECT * FROM records WHERE inquiry_id = ?",
-                    (inquiry_id,),
-                ).fetchone()
-            if row is None:
-                self._send(404, {"error": "not found"})
-                return
-            self._send(
-                200,
-                {
-                    "inquiry_id": row["inquiry_id"],
-                    "remote_id": row["remote_id"],
-                    "destination": row["destination"],
-                    "payload": json.loads(row["payload_json"]),
-                    "created_at": row["created_at"],
-                },
-            )
-            return
-        if path == "/records":
-            with _lock:
-                rows = conn.execute(
-                    "SELECT inquiry_id, remote_id, destination, created_at FROM records "
-                    "ORDER BY created_at"
-                ).fetchall()
-            self._send(
-                200,
-                {
-                    "count": len(rows),
-                    "records": [dict(row) for row in rows],
-                },
-            )
-            return
-        self._send(404, {"error": "not found"})
-
-    def do_POST(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path.rstrip("/") or "/"
-        if path != "/records":
+        with _lock:
+            row = conn.execute(
+                "SELECT * FROM records WHERE inquiry_id = ?",
+                (inquiry_id,),
+            ).fetchone()
+        if row is None:
             self._send(404, {"error": "not found"})
             return
-        payload = self._read_json()
-        inquiry_id = str(payload.get("inquiry_id") or "").strip()
+        self._send(
+            200,
+            {
+                "inquiry_id": row["inquiry_id"],
+                "remote_id": row["remote_id"],
+                "destination": row["destination"],
+                "payload": json.loads(row["payload_json"]),
+                "created_at": row["created_at"],
+            },
+        )
+
+    def _list_records(self) -> None:
+        conn = get_conn()
+        with _lock:
+            rows = conn.execute(
+                "SELECT inquiry_id, remote_id, destination, created_at FROM records "
+                "ORDER BY created_at"
+            ).fetchall()
+        self._send(
+            200,
+            {
+                "count": len(rows),
+                "records": [dict(row) for row in rows],
+            },
+        )
+
+    def _upsert_record(self, payload: dict[str, Any]) -> None:
+        inquiry_id = str(
+            payload.get("inquiry_id")
+            or payload.get("case_id")
+            or self.headers.get("Idempotency-Key")
+            or ""
+        ).strip()
         if not inquiry_id:
             self._send(400, {"error": "inquiry_id required"})
             return
@@ -140,7 +133,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
 
         destination = str(payload.get("destination") or ROLE)
-        body = payload.get("payload") or {}
+        body = payload.get("payload") or {
+            "question": payload.get("question"),
+            "escalation_reason": payload.get("escalation_reason"),
+        }
         remote_id = f"{ROLE}-{inquiry_id}"
         conn = get_conn()
 
@@ -170,6 +166,30 @@ class Handler(BaseHTTPRequestHandler):
                 "role": ROLE,
             },
         )
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        if path == "/health":
+            self._send(200, {"service": f"mock-{ROLE}", "status": "ok"})
+            return
+        if path.startswith("/records/"):
+            self._get_record(path.split("/", 2)[2])
+            return
+        if path.startswith("/tickets/"):
+            self._get_record(path.split("/", 2)[2])
+            return
+        if path in ("/records", "/tickets"):
+            self._list_records()
+            return
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        # Phase 2: helpdesk POST /tickets; CRM POST /records (both accepted).
+        if path not in ("/records", "/tickets"):
+            self._send(404, {"error": "not found"})
+            return
+        self._upsert_record(self._read_json())
 
 
 def main() -> None:

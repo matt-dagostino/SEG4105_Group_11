@@ -23,6 +23,7 @@ from smartroute.cases import (
     get_case_detail,
     list_cases,
     override_route,
+    performance_report,
     set_case_status,
     submit_turn,
 )
@@ -186,7 +187,14 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
         if path.startswith("/inquiries/"):
             inquiry_id = path.split("/", 2)[2]
             with state.lock:
-                case = get_case(state.conn, inquiry_id)
+                detail = get_case_detail(state.conn, inquiry_id)
+                if detail is None:
+                    case = get_case(state.conn, inquiry_id)
+                else:
+                    case = None
+            if detail is not None:
+                self._send(200, detail)
+                return
             if case is None:
                 self._send(404, {"error": f"inquiry {inquiry_id} not found"})
                 return
@@ -200,6 +208,29 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                     "destination": case.destination,
                 },
             )
+            return
+
+        # Phase 2 proposed contract: GET /cases/{id} → state + receipt
+        if path.startswith("/cases/") and not path.startswith("/cases/static"):
+            case_id = path.split("/", 2)[2]
+            if not self._can_read_cases():
+                self._send(403, {"error": "unauthorized"})
+                return
+            with state.lock:
+                detail = get_case_detail(state.conn, case_id)
+            if detail is None:
+                self._send(404, {"error": "case not found"})
+                return
+            self._send(200, detail)
+            return
+
+        if path == "/api/admin/report":
+            if not self._can_read_cases():
+                self._send(403, {"error": "unauthorized"})
+                return
+            with state.lock:
+                report = performance_report(state.conn)
+            self._send(200, report)
             return
 
         if path == "/api/cases":
@@ -379,21 +410,99 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/inquiries":
+                # Phase 2 Figure 6 contract + interactive handoff:
+                # {"client_message_id":"demo-42","message":"..."} → 202 pending + status URL
+                # FAQ hits return 200 with grounded answer; blank message → 400.
                 payload = self._read_json()
-                raw = parse_raw_inquiry(payload)
+                message = str(payload.get("message") or "").strip()
+                if not message:
+                    self._send(400, {"error": "message required"})
+                    return
+                client_id = str(
+                    payload.get("client_message_id")
+                    or payload.get("id")
+                    or ""
+                ).strip() or None
+                interactive = bool(payload.get("interactive")) or (
+                    "client_message_id" in payload and "id" not in payload
+                )
+                if interactive or client_id is None:
+                    with state.lock:
+                        result = submit_turn(
+                            state.conn,
+                            state.faqs,
+                            message=message,
+                            case_id=client_id,
+                            budget=payload.get("budget"),
+                            company_size=payload.get("company_size"),
+                            urgency=payload.get("urgency"),
+                            contact=payload.get("contact"),
+                            simulate_lost_ack=bool(payload.get("simulate_lost_ack")),
+                        )
+                    case_id = result.case_id
+                    if result.status == "answered":
+                        self._send(
+                            200,
+                            {
+                                "case_id": case_id,
+                                "status": "answered",
+                                "intent": result.intent,
+                                "faq_id": result.faq_id,
+                                "answer": result.reply,
+                                "source": result.source,
+                                "destination": None,
+                            },
+                        )
+                        return
+                    if case_id is None:
+                        self._send(500, {"error": "handoff missing case_id"})
+                        return
+                    status_url = f"/cases/{case_id}"
+                    self._send(
+                        202,
+                        {
+                            "case_id": case_id,
+                            "status": "pending",
+                            "intent": result.intent,
+                            "destination": result.destination,
+                            "status_url": status_url,
+                            "receipt": result.receipt,
+                            "routing_reason": result.routing_reason,
+                            "missing_fields": result.missing_fields,
+                        },
+                    )
+                    return
+
+                # Batch ETL path (stable fixture ids Q01–Q06)
+                raw = parse_raw_inquiry(
+                    {
+                        "id": client_id,
+                        "message": message,
+                        "budget": payload.get("budget"),
+                        "company_size": payload.get("company_size"),
+                        "urgency": payload.get("urgency"),
+                        "contact": payload.get("contact"),
+                    }
+                )
                 with state.lock:
                     routed = process_batch(state.conn, [raw], state.faqs)[0]
                     case = get_case(state.conn, routed.inquiry_id)
-                self._send(
-                    200,
-                    {
-                        "inquiry_id": case.inquiry_id if case else routed.inquiry_id,
-                        "intent": case.intent if case else routed.intent,
-                        "faq_id": case.faq_id if case else routed.faq_id,
-                        "answer": case.answer if case else routed.answer,
-                        "destination": case.destination if case else routed.destination,
-                    },
-                )
+                body = {
+                    "inquiry_id": case.inquiry_id if case else routed.inquiry_id,
+                    "case_id": case.inquiry_id if case else routed.inquiry_id,
+                    "intent": case.intent if case else routed.intent,
+                    "faq_id": case.faq_id if case else routed.faq_id,
+                    "answer": case.answer if case else routed.answer,
+                    "destination": case.destination if case else routed.destination,
+                    "status": "answered"
+                    if (case and case.faq_id)
+                    else ("pending" if (case and case.destination) else "answered"),
+                }
+                if body["destination"]:
+                    body["status_url"] = f"/cases/{body['case_id']}"
+                    self._send(202, body)
+                else:
+                    self._send(200, body)
                 return
 
             if path == "/batch":

@@ -159,6 +159,17 @@ async function showCase(caseId, { reloadList = true } = {}) {
     return;
   }
 
+  const owner = payload.owner || ownerLabel(payload.destination);
+  const intent = payload.intent || "—";
+  const receipt = payload.receipt;
+  const overrideHistory = (payload.overrides || [])
+    .map((item) => {
+      const from = ownerLabel(item.previous_owner || item.previous_destination) || "none";
+      const to = ownerLabel(item.new_owner || item.new_destination) || "—";
+      return `<li><span class="mono">${escapeHtml(formatWhen(item.created_at))}</span> — ${escapeHtml(from)} → ${escapeHtml(to)} (${escapeHtml(item.actor || "admin")}): ${escapeHtml(item.reason || "")}</li>`;
+    })
+    .join("");
+
   detail.innerHTML = `
     <header class="detail-header">
       <h3 class="detail-subject">${escapeHtml(payload.subject || subjectFromCase(payload))}</h3>
@@ -168,12 +179,29 @@ async function showCase(caseId, { reloadList = true } = {}) {
         <span>Created ${escapeHtml(formatWhen(payload.created_at))}</span>
       </div>
     </header>
+    <p class="section-label">Classification</p>
+    <p class="question-block">
+      Intent: <strong>${escapeHtml(intent)}</strong>
+      ${owner ? ` · Owner: <strong>${escapeHtml(owner)}</strong>` : ""}
+      ${destinationLabel(payload.destination) ? ` · Queue: <strong>${escapeHtml(destinationLabel(payload.destination))}</strong>` : ""}
+    </p>
     <p class="section-label">Customer question</p>
     <p class="question-block">${escapeHtml(payload.question || "No question stored.")}</p>
     <div class="routing-callout">
       <strong>Why it was routed</strong>
       ${escapeHtml(explainRouting(payload))}
     </div>
+    ${
+      receipt
+        ? `<p class="section-label">Latest receipt</p>
+           <p class="question-block">${escapeHtml(receipt.status || "—")} · ${escapeHtml(receipt.remote_id || "no remote id")} · attempt ${escapeHtml(String(receipt.attempt || 1))}</p>`
+        : ""
+    }
+    ${
+      overrideHistory
+        ? `<p class="section-label">Override history</p><ul class="question-block">${overrideHistory}</ul>`
+        : ""
+    }
     <p class="section-label">Conversation</p>
     ${renderThread(payload.history)}
     <details class="tech-details">
@@ -324,12 +352,45 @@ document.getElementById("overrideForm").addEventListener("submit", async (event)
   result.hidden = false;
   result.className = response.ok ? "state-box" : "state-box error";
   result.textContent = response.ok
-    ? `Override applied: ${payload.previous_destination || "none"} → ${payload.new_destination}`
+    ? `Override applied: ${payload.previous_owner || payload.previous_destination || "none"} → ${payload.new_owner || payload.new_destination}`
     : payload.error || `Override failed (${response.status})`;
   if (response.ok) {
     await loadCases({ keepSelection: true });
   }
 });
 
+async function loadPerformanceReport() {
+  const box = document.getElementById("performanceReport");
+  box.className = "state-box";
+  box.textContent = "Loading report…";
+  const response = await fetch("/api/admin/report", {
+    headers: token() ? { "X-Admin-Token": token() } : {},
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    box.className = "state-box error";
+    box.textContent = payload.error || "Unable to load report";
+    return;
+  }
+  const fmt = (obj) =>
+    Object.entries(obj || {})
+      .map(([key, value]) => `${key}: ${value}`)
+      .join(" · ") || "none";
+  box.innerHTML = `
+    <p><strong>${escapeHtml(String(payload.inquiries || 0))}</strong> inquiries ·
+       <strong>${escapeHtml(String(payload.faqs || 0))}</strong> FAQs ·
+       <strong>${escapeHtml(String(payload.overrides || 0))}</strong> overrides</p>
+    <p>Intent — ${escapeHtml(fmt(payload.by_intent))}</p>
+    <p>Destination — ${escapeHtml(fmt(payload.by_destination))}</p>
+    <p>Status — ${escapeHtml(fmt(payload.by_status))}</p>
+    <p>Receipts — acknowledged: ${escapeHtml(String((payload.receipts || {}).acknowledged || 0))},
+       other: ${escapeHtml(String((payload.receipts || {}).other || 0))}</p>
+    <p class="case-time">Generated ${escapeHtml(formatWhen(payload.generated_at))}</p>
+  `;
+}
+
+document.getElementById("reportBtn").addEventListener("click", loadPerformanceReport);
+
 loadHealth();
 loadCases({ keepSelection: false });
+loadPerformanceReport();

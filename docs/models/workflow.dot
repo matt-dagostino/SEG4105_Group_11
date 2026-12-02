@@ -1,0 +1,28 @@
+// Customer inquiry workflow — support / sales / review
+digraph workflow {
+  rankdir=TB;
+  node [shape=box, style=rounded];
+  start [label="Customer inquiry", shape=oval];
+  classify [label="Classify intent", shape=diamond];
+  faq [label="Approved FAQ match?", shape=diamond];
+  answer [label="Grounded answer + source", shape=oval];
+  support [label="Open helpdesk case"];
+  sales_fields [label="Lead fields complete?", shape=diamond];
+  qualify [label="Ask missing fields\n(same case)"];
+  crm [label="CRM handoff + receipt"];
+  review [label="Human review queue"];
+  track [label="Handoff tracking"];
+
+  start -> classify;
+  classify -> faq [label="support"];
+  classify -> sales_fields [label="sales"];
+  classify -> review [label="review / mixed"];
+  faq -> answer [label="yes"];
+  faq -> support [label="no"];
+  support -> track;
+  sales_fields -> crm [label="yes"];
+  sales_fields -> qualify [label="no"];
+  qualify -> sales_fields;
+  crm -> track;
+  review -> track;
+}

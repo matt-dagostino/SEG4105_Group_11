@@ -1,0 +1,26 @@
+// Phase 2 context diagram — SmartRoute AI as one process (F1–F6)
+digraph context {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+  SmartRoute [label="SmartRoute AI", shape=circle, style=filled, fillcolor=lightgrey];
+
+  Customer [label="Customer"];
+  Support [label="Support agent"];
+  Sales [label="Sales representative"];
+  CRM [label="CRM / helpdesk"];
+  LLM [label="LLM provider"];
+  Admin [label="Administrator"];
+
+  Customer -> SmartRoute [label="F1 inquiry / qualification"];
+  SmartRoute -> Customer [label="F1 answer / follow-up / status"];
+  Support -> SmartRoute [label="F2 resolution / feedback"];
+  SmartRoute -> Support [label="F2 escalated ticket + context"];
+  Sales -> SmartRoute [label="F3 lead outcome"];
+  SmartRoute -> Sales [label="F3 qualified lead + context"];
+  CRM -> SmartRoute [label="F4 history / receipt / failure"];
+  SmartRoute -> CRM [label="F4 lead or ticket record"];
+  LLM -> SmartRoute [label="F5 intent / candidate reply"];
+  SmartRoute -> LLM [label="F5 minimized prompt + context"];
+  Admin -> SmartRoute [label="F6 FAQ / rules / override"];
+  SmartRoute -> Admin [label="F6 case view / reports"];
+}
