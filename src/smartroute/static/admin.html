@@ -12,7 +12,7 @@
       <div class="brand-block">
         <p class="brand">SmartRoute AI</p>
         <h1 class="page-title">Admin</h1>
-        <p class="page-sub">Review cases without a password in the local demo. An admin token is required only to override routing.</p>
+        <p class="page-sub">Filter cases, mark them resolved or completed, delete them, or override routing. Writes need the admin token.</p>
       </div>
       <nav class="nav" aria-label="Primary">
         <a href="/ui" data-nav="/ui">Chat</a>
@@ -25,22 +25,67 @@
     <main class="workspace">
       <section class="panel panel-pad">
         <div class="panel-head">
-          <h2>Inbox</h2>
+          <h2>Cases</h2>
           <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
         </div>
-        <label>Admin token (overrides only)
-          <input id="token" type="password" placeholder="Required for override writes" autocomplete="current-password" />
+
+        <label>Admin token
+          <input id="token" type="password" value="smartroute-admin-demo" placeholder="Required for writes" autocomplete="current-password" />
         </label>
-        <div id="caseList" class="inbox" style="margin-top: 0.75rem" aria-live="polite"></div>
+
+        <form id="filterForm" class="case-filters" aria-label="Filter cases">
+          <label>Status
+            <select id="filterStatus">
+              <option value="">All statuses</option>
+              <option value="open">Open</option>
+              <option value="qualifying">Qualifying</option>
+              <option value="routed">Routed</option>
+              <option value="review">In review</option>
+              <option value="taken_over">Taken over</option>
+              <option value="resolved">Resolved</option>
+              <option value="completed">Completed</option>
+              <option value="error">Needs retry</option>
+              <option value="answered">Answered</option>
+            </select>
+          </label>
+          <label>Destination
+            <select id="filterDestination">
+              <option value="">All destinations</option>
+              <option value="crm">CRM</option>
+              <option value="helpdesk">Support</option>
+              <option value="review_queue">Human review</option>
+            </select>
+          </label>
+          <label class="filter-search">Search
+            <input id="filterQuery" type="search" placeholder="Case ID or question…" />
+          </label>
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="clearFilters">Clear</button>
+          </div>
+        </form>
+
+        <div id="caseList" class="inbox" aria-live="polite"></div>
       </section>
 
       <section class="panel panel-pad">
         <div class="panel-head">
-          <h2>Case &amp; override</h2>
+          <h2>Case actions</h2>
         </div>
         <div id="detail">
-          <p class="detail-empty">Select a case to review it and optionally override the destination.</p>
+          <p class="detail-empty">Select a case to update its status, delete it, or override the destination.</p>
         </div>
+
+        <div id="lifecycleActions" class="admin-actions" hidden>
+          <h3 class="section-label">Lifecycle</h3>
+          <div class="action-row">
+            <button type="button" class="btn btn-primary btn-sm" id="resolveBtn">Mark resolved</button>
+            <button type="button" class="btn btn-primary btn-sm" id="completeBtn">Mark completed</button>
+            <button type="button" class="btn btn-danger btn-sm" id="deleteBtn">Delete case</button>
+          </div>
+          <div id="lifecycleResult" class="state-box" hidden></div>
+        </div>
+
         <form id="overrideForm" class="admin-override">
           <h3 class="section-label" style="margin-bottom: 0.75rem">Override route</h3>
           <input type="hidden" id="overrideCase" />

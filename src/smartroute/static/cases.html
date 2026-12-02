@@ -27,6 +27,34 @@
         <div class="panel-head">
           <h2 id="inboxHeading">Inbox</h2>
         </div>
+        <form id="filterForm" class="case-filters" aria-label="Filter cases">
+          <label>Status
+            <select id="filterStatus">
+              <option value="">All open</option>
+              <option value="open">Open</option>
+              <option value="qualifying">Qualifying</option>
+              <option value="routed">Routed</option>
+              <option value="review">In review</option>
+              <option value="taken_over">Taken over</option>
+              <option value="error">Needs retry</option>
+            </select>
+          </label>
+          <label>Destination
+            <select id="filterDestination">
+              <option value="">All destinations</option>
+              <option value="crm">CRM</option>
+              <option value="helpdesk">Support</option>
+              <option value="review_queue">Human review</option>
+            </select>
+          </label>
+          <label class="filter-search">Search
+            <input id="filterQuery" type="search" placeholder="Case ID or question…" />
+          </label>
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="clearFilters">Clear</button>
+          </div>
+        </form>
         <div id="caseList" class="inbox" aria-live="polite"></div>
       </section>
 

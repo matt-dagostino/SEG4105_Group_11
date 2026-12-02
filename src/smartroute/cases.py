@@ -750,12 +750,19 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
     }
 
 
+TERMINAL_CASE_STATUSES = frozenset({"answered", "resolved", "completed"})
+ADMIN_SETTABLE_STATUSES = frozenset({"resolved", "completed"})
+
+
 def list_cases(
     conn: sqlite3.Connection,
     *,
     actionable_only: bool = True,
+    status: Optional[str] = None,
+    destination: Optional[str] = None,
+    q: Optional[str] = None,
 ) -> list[dict[str, Any]]:
-    """List cases. By default hide FAQ-only answered rows with no destination."""
+    """List cases. By default hide FAQ-only / terminal rows from the agent inbox."""
     rows = conn.execute(
         """
         SELECT
@@ -788,14 +795,91 @@ def list_cases(
         item["question"] = question or None
         item["subject"] = _subject_from_question(question, item["case_id"])
         results.append(item)
+
+    status_filter = (status or "").strip().lower() or None
+    destination_filter = (destination or "").strip().lower() or None
+    query = (q or "").strip().lower() or None
+
+    if status_filter:
+        results = [row for row in results if (row.get("status") or "").lower() == status_filter]
+    if destination_filter:
+        results = [
+            row for row in results if (row.get("destination") or "").lower() == destination_filter
+        ]
+    if query:
+        results = [
+            row
+            for row in results
+            if query in (row.get("case_id") or "").lower()
+            or query in (row.get("subject") or "").lower()
+            or query in (row.get("question") or "").lower()
+            or query in (row.get("intent") or "").lower()
+        ]
+
     if not actionable_only:
         return results
     return [
         row
         for row in results
-        if row.get("destination")
-        or row.get("status") in {"qualifying", "routed", "review", "taken_over", "open"}
+        if (row.get("status") or "") not in TERMINAL_CASE_STATUSES
+        and (
+            row.get("destination")
+            or row.get("status")
+            in {"qualifying", "routed", "review", "taken_over", "open", "error"}
+        )
     ]
+
+
+def set_case_status(
+    conn: sqlite3.Connection,
+    inquiry_id: str,
+    *,
+    status: str,
+    actor: str = "admin",
+) -> dict[str, Any]:
+    """Mark a case resolved or completed (admin lifecycle action)."""
+    status = (status or "").strip().lower()
+    if status not in ADMIN_SETTABLE_STATUSES:
+        raise ValueError("status must be 'resolved' or 'completed'")
+    detail = get_case_detail(conn, inquiry_id)
+    if detail is None:
+        raise KeyError(inquiry_id)
+    previous = detail.get("status") or "open"
+    _upsert_case_state(
+        conn,
+        inquiry_id,
+        status,
+        detail.get("provider_mode") or active_provider_mode(),
+    )
+    _add_turn(
+        conn,
+        inquiry_id,
+        "admin",
+        f"Status set to {status} by {actor} (was {previous}).",
+    )
+    conn.commit()
+    updated = get_case_detail(conn, inquiry_id)
+    assert updated is not None
+    return updated
+
+
+def delete_case(conn: sqlite3.Connection, inquiry_id: str) -> dict[str, Any]:
+    """Permanently remove a case and all related rows."""
+    detail = get_case_detail(conn, inquiry_id)
+    if detail is None:
+        raise KeyError(inquiry_id)
+    for table in (
+        "case_turn",
+        "dispatch_receipt",
+        "route_override",
+        "lead_profile",
+        "case_state",
+        "dispatch",
+        "inquiry",
+    ):
+        conn.execute(f"DELETE FROM {table} WHERE inquiry_id = ?", (inquiry_id,))
+    conn.commit()
+    return {"deleted": True, "case_id": inquiry_id}
 
 
 def _subject_from_question(question: str, case_id: str) -> str:

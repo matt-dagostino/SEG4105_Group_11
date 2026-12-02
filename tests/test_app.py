@@ -15,7 +15,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from smartroute.cases import get_case_detail, override_route, submit_turn  # noqa: E402
+from smartroute.cases import (  # noqa: E402
+    delete_case,
+    get_case_detail,
+    list_cases,
+    override_route,
+    set_case_status,
+    submit_turn,
+)
 from smartroute.db import migrate  # noqa: E402
 from smartroute.integrations import mock_connectors_server as mock_server  # noqa: E402
 from smartroute.pipeline import load_faq_seed, seed_faqs  # noqa: E402
@@ -132,6 +139,48 @@ class AppFeatureTestCase(unittest.TestCase):
         self.assertEqual(detail["destination"], "review_queue")
         self.assertEqual(detail["overrides"][0]["actor"], "admin@example.com")
         self.assertEqual(detail["status"], "taken_over")
+
+    def test_admin_resolve_complete_delete_and_filter(self) -> None:
+        support = submit_turn(
+            self.conn,
+            self.faqs,
+            "My SSO login keeps failing after the last password reset",
+        )
+        review = submit_turn(self.conn, self.faqs, "Hello there, just checking in")
+
+        resolved = set_case_status(
+            self.conn,
+            support.case_id,
+            status="resolved",
+            actor="admin@example.com",
+        )
+        self.assertEqual(resolved["status"], "resolved")
+        self.assertTrue(
+            any("resolved" in (turn["body_redacted"] or "") for turn in resolved["history"])
+        )
+
+        actionable = list_cases(self.conn, actionable_only=True)
+        self.assertFalse(any(item["case_id"] == support.case_id for item in actionable))
+
+        filtered = list_cases(self.conn, actionable_only=False, status="review")
+        self.assertEqual([item["case_id"] for item in filtered], [review.case_id])
+
+        searched = list_cases(self.conn, actionable_only=False, q=support.case_id)
+        self.assertEqual([item["case_id"] for item in searched], [support.case_id])
+
+        completed = set_case_status(
+            self.conn,
+            review.case_id,
+            status="completed",
+            actor="admin@example.com",
+        )
+        self.assertEqual(completed["status"], "completed")
+
+        deleted = delete_case(self.conn, support.case_id)
+        self.assertTrue(deleted["deleted"])
+        self.assertIsNone(get_case_detail(self.conn, support.case_id))
+        remaining = list_cases(self.conn, actionable_only=False)
+        self.assertFalse(any(item["case_id"] == support.case_id for item in remaining))
 
 
 class ConnectorRetryTestCase(unittest.TestCase):

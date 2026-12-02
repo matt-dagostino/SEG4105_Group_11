@@ -14,10 +14,17 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from smartroute import __version__
-from smartroute.cases import get_case_detail, list_cases, override_route, submit_turn
+from smartroute.cases import (
+    delete_case,
+    get_case_detail,
+    list_cases,
+    override_route,
+    set_case_status,
+    submit_turn,
+)
 from smartroute.db import DEFAULT_DB_PATH, connect, migrate
 from smartroute.integrations.provider import active_provider_mode
 from smartroute.pipeline import (
@@ -107,6 +114,18 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
         """Demo Compose enables password-free case list/detail reads."""
         return DEMO_OPEN_CASE_READ or self._authorized()
 
+    def _case_filters(self, parsed) -> dict[str, str | None]:
+        query = parse_qs(parsed.query)
+        def first(name: str) -> str | None:
+            values = query.get(name) or []
+            value = (values[0] if values else "").strip()
+            return value or None
+        return {
+            "status": first("status"),
+            "destination": first("destination"),
+            "q": first("q"),
+        }
+
     def _serve_static(self, relative: str) -> None:
         target = (STATIC_DIR / relative).resolve()
         if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
@@ -178,8 +197,9 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             if not self._can_read_cases():
                 self._send(403, {"error": "unauthorized"})
                 return
+            filters = self._case_filters(parsed)
             with state.lock:
-                cases = list_cases(state.conn, actionable_only=True)
+                cases = list_cases(state.conn, actionable_only=True, **filters)
             self._send(200, {"cases": cases, "demo_open_case_read": DEMO_OPEN_CASE_READ})
             return
 
@@ -200,13 +220,14 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             if not self._can_read_cases():
                 self._send(403, {"error": "unauthorized"})
                 return
+            filters = self._case_filters(parsed)
             with state.lock:
-                cases = list_cases(state.conn, actionable_only=False)
+                cases = list_cases(state.conn, actionable_only=False, **filters)
             self._send(200, {"cases": cases})
             return
 
         if path.startswith("/api/admin/cases/"):
-            # Reads may be open in demo; writes/overrides stay token-gated in POST.
+            # Reads may be open in demo; writes stay token-gated in POST/DELETE.
             if not self._can_read_cases():
                 self._send(403, {"error": "unauthorized"})
                 return
@@ -281,6 +302,24 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                 self._send(200, result)
                 return
 
+            if path.startswith("/api/admin/cases/") and path.endswith("/status"):
+                if not self._authorized():
+                    self._send(403, {"error": "unauthorized"})
+                    return
+                case_id = path.split("/")[4]
+                payload = self._read_json()
+                status = str(payload.get("status") or "").strip().lower()
+                actor = str(payload.get("actor") or "admin").strip() or "admin"
+                with state.lock:
+                    result = set_case_status(
+                        state.conn,
+                        case_id,
+                        status=status,
+                        actor=actor,
+                    )
+                self._send(200, result)
+                return
+
             if path == "/inquiries":
                 payload = self._read_json()
                 raw = parse_raw_inquiry(payload)
@@ -336,6 +375,34 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             return
         except json.JSONDecodeError:
             self._send(400, {"error": "invalid JSON"})
+            return
+        except Exception as exc:  # noqa: BLE001
+            self._send(500, {"error": str(exc)})
+            return
+
+        self._send(404, {"error": "not found"})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path.rstrip("/") or "/"
+        state = get_state()
+
+        try:
+            if path.startswith("/api/admin/cases/"):
+                if not self._authorized():
+                    self._send(403, {"error": "unauthorized"})
+                    return
+                parts = [part for part in path.split("/") if part]
+                # api admin cases {id}
+                if len(parts) != 4:
+                    self._send(404, {"error": "not found"})
+                    return
+                case_id = parts[3]
+                with state.lock:
+                    result = delete_case(state.conn, case_id)
+                self._send(200, result)
+                return
+        except KeyError:
+            self._send(404, {"error": "case not found"})
             return
         except Exception as exc:  # noqa: BLE001
             self._send(500, {"error": str(exc)})

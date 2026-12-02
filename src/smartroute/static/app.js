@@ -7,6 +7,8 @@ const STATUS_LABELS = {
   routed: "Routed",
   review: "In review",
   taken_over: "Taken over",
+  resolved: "Resolved",
+  completed: "Completed",
   error: "Needs retry",
 };
 

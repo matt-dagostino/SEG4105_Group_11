@@ -220,6 +220,18 @@ function paintList(cases) {
   });
 }
 
+function casesListUrl() {
+  const params = new URLSearchParams();
+  const status = document.getElementById("filterStatus")?.value || "";
+  const destination = document.getElementById("filterDestination")?.value || "";
+  const q = document.getElementById("filterQuery")?.value.trim() || "";
+  if (status) params.set("status", status);
+  if (destination) params.set("destination", destination);
+  if (q) params.set("q", q);
+  const query = params.toString();
+  return query ? `/api/cases?${query}` : "/api/cases";
+}
+
 async function loadCases() {
   const deepCase = selectedCaseFromUrl();
   const deepFocus = focusFromUrl();
@@ -234,7 +246,7 @@ async function loadCases() {
   setFocusMode(false);
   renderListState(`<div class="state-box">Loading cases…</div>`);
   try {
-    const response = await fetch("/api/cases");
+    const response = await fetch(casesListUrl());
     const payload = await response.json();
     if (!response.ok) {
       renderListState(
@@ -246,6 +258,10 @@ async function loadCases() {
     const preselect = deepCase || selectedCaseId;
     if (preselect && (payload.cases || []).some((c) => c.case_id === preselect)) {
       await showCase(preselect, { scrollRow: false, focus: false });
+    } else if (preselect && !(payload.cases || []).some((c) => c.case_id === preselect)) {
+      selectedCaseId = null;
+      document.getElementById("detail").innerHTML =
+        `<p class="detail-empty">Select a case from the inbox to review it.</p>`;
     }
   } catch (_err) {
     renderListState(`<div class="state-box error">Network error while loading cases.</div>`);
@@ -259,6 +275,21 @@ document.getElementById("refreshBtn").addEventListener("click", () => {
   }
   loadCases();
 });
+
+const filterForm = document.getElementById("filterForm");
+if (filterForm) {
+  filterForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadCases();
+  });
+  document.getElementById("clearFilters").addEventListener("click", () => {
+    document.getElementById("filterStatus").value = "";
+    document.getElementById("filterDestination").value = "";
+    document.getElementById("filterQuery").value = "";
+    loadCases();
+  });
+}
+
 loadHealth();
 loadCases();
 

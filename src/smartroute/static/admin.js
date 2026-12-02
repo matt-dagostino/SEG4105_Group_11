@@ -1,7 +1,43 @@
 let selectedCaseId = null;
+let lastCases = [];
 
 function token() {
   return document.getElementById("token").value.trim();
+}
+
+function actor() {
+  return document.getElementById("actor").value.trim() || "admin@smartroute.local";
+}
+
+function currentFilters() {
+  return {
+    status: document.getElementById("filterStatus").value,
+    destination: document.getElementById("filterDestination").value,
+    q: document.getElementById("filterQuery").value.trim(),
+  };
+}
+
+function casesUrl(base) {
+  const filters = currentFilters();
+  const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  if (filters.destination) params.set("destination", filters.destination);
+  if (filters.q) params.set("q", filters.q);
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
+}
+
+function authHeaders(json = false) {
+  const headers = { "X-Admin-Token": token() };
+  if (json) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+function showLifecycleMessage(ok, text) {
+  const box = document.getElementById("lifecycleResult");
+  box.hidden = false;
+  box.className = ok ? "state-box" : "state-box error";
+  box.textContent = text;
 }
 
 function renderCaseRow(item) {
@@ -24,23 +60,11 @@ function renderCaseRow(item) {
   `;
 }
 
-async function loadCases() {
+function paintList(cases) {
+  lastCases = cases;
   const list = document.getElementById("caseList");
-  list.innerHTML = `<div class="state-box">Loading cases…</div>`;
-  let response = await fetch("/api/cases");
-  if (!response.ok && token()) {
-    response = await fetch("/api/admin/cases", {
-      headers: { "X-Admin-Token": token() },
-    });
-  }
-  const payload = await response.json();
-  if (!response.ok) {
-    list.innerHTML = `<div class="state-box error">${escapeHtml(payload.error || "unauthorized")}</div>`;
-    return;
-  }
-  const cases = payload.cases || [];
   if (!cases.length) {
-    list.innerHTML = `<div class="state-box">No cases yet.</div>`;
+    list.innerHTML = `<div class="state-box">No cases match these filters.</div>`;
     return;
   }
   list.innerHTML = cases.map(renderCaseRow).join("");
@@ -49,10 +73,45 @@ async function loadCases() {
   });
 }
 
-async function showCase(caseId) {
+async function loadCases({ keepSelection = true } = {}) {
+  const list = document.getElementById("caseList");
+  list.innerHTML = `<div class="state-box">Loading cases…</div>`;
+  let response = await fetch(casesUrl("/api/admin/cases"), {
+    headers: token() ? { "X-Admin-Token": token() } : {},
+  });
+  if (!response.ok) {
+    response = await fetch(casesUrl("/api/cases"));
+  }
+  const payload = await response.json();
+  if (!response.ok) {
+    list.innerHTML = `<div class="state-box error">${escapeHtml(payload.error || "unauthorized")}</div>`;
+    return;
+  }
+  paintList(payload.cases || []);
+  if (keepSelection && selectedCaseId) {
+    const stillThere = (payload.cases || []).some((item) => item.case_id === selectedCaseId);
+    if (stillThere) await showCase(selectedCaseId, { reloadList: false });
+    else clearSelection();
+  }
+}
+
+function clearSelection() {
+  selectedCaseId = null;
+  document.getElementById("overrideCase").value = "";
+  document.getElementById("lifecycleActions").hidden = true;
+  document.getElementById("lifecycleResult").hidden = true;
+  document.getElementById("detail").innerHTML =
+    `<p class="detail-empty">Select a case to update its status, delete it, or override the destination.</p>`;
+  paintList(lastCases);
+}
+
+async function showCase(caseId, { reloadList = true } = {}) {
   selectedCaseId = caseId;
   document.getElementById("overrideCase").value = caseId;
-  await loadCases();
+  document.getElementById("lifecycleActions").hidden = false;
+  document.getElementById("lifecycleResult").hidden = true;
+  if (reloadList) paintList(lastCases);
+
   const detail = document.getElementById("detail");
   detail.innerHTML = `<div class="state-box">Loading case…</div>`;
 
@@ -90,7 +149,79 @@ async function showCase(caseId) {
   `;
 }
 
-document.getElementById("refreshBtn").addEventListener("click", loadCases);
+async function setStatus(status) {
+  if (!selectedCaseId) {
+    showLifecycleMessage(false, "Select a case first.");
+    return;
+  }
+  if (!token()) {
+    showLifecycleMessage(false, "Enter an admin token to change case status.");
+    return;
+  }
+  const response = await fetch(
+    `/api/admin/cases/${encodeURIComponent(selectedCaseId)}/status`,
+    {
+      method: "POST",
+      headers: authHeaders(true),
+      body: JSON.stringify({ status, actor: actor() }),
+    }
+  );
+  const payload = await response.json();
+  if (!response.ok) {
+    showLifecycleMessage(false, payload.error || `Failed to mark ${status}`);
+    return;
+  }
+  showLifecycleMessage(true, `Case marked ${status}.`);
+  await loadCases({ keepSelection: true });
+}
+
+async function deleteSelectedCase() {
+  if (!selectedCaseId) {
+    showLifecycleMessage(false, "Select a case first.");
+    return;
+  }
+  if (!token()) {
+    showLifecycleMessage(false, "Enter an admin token to delete a case.");
+    return;
+  }
+  const caseId = selectedCaseId;
+  const confirmed = window.confirm(
+    `Permanently delete ${caseId}? This cannot be undone.`
+  );
+  if (!confirmed) return;
+
+  const response = await fetch(`/api/admin/cases/${encodeURIComponent(caseId)}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    showLifecycleMessage(false, payload.error || "Delete failed");
+    return;
+  }
+  selectedCaseId = null;
+  document.getElementById("overrideCase").value = "";
+  document.getElementById("lifecycleActions").hidden = true;
+  document.getElementById("detail").innerHTML =
+    `<p class="detail-empty">Deleted ${escapeHtml(caseId)}. Select another case, or adjust filters.</p>`;
+  showLifecycleMessage(true, `Deleted ${caseId}.`);
+  await loadCases({ keepSelection: false });
+}
+
+document.getElementById("refreshBtn").addEventListener("click", () => loadCases());
+document.getElementById("filterForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadCases({ keepSelection: true });
+});
+document.getElementById("clearFilters").addEventListener("click", () => {
+  document.getElementById("filterStatus").value = "";
+  document.getElementById("filterDestination").value = "";
+  document.getElementById("filterQuery").value = "";
+  loadCases({ keepSelection: true });
+});
+document.getElementById("resolveBtn").addEventListener("click", () => setStatus("resolved"));
+document.getElementById("completeBtn").addEventListener("click", () => setStatus("completed"));
+document.getElementById("deleteBtn").addEventListener("click", deleteSelectedCase);
 
 document.getElementById("overrideForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -110,14 +241,11 @@ document.getElementById("overrideForm").addEventListener("submit", async (event)
   }
   const response = await fetch(`/api/admin/cases/${encodeURIComponent(caseId)}/override`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Admin-Token": token(),
-    },
+    headers: authHeaders(true),
     body: JSON.stringify({
       new_destination: document.getElementById("newDestination").value,
       reason: document.getElementById("reason").value,
-      actor: document.getElementById("actor").value,
+      actor: actor(),
     }),
   });
   const payload = await response.json();
@@ -127,9 +255,9 @@ document.getElementById("overrideForm").addEventListener("submit", async (event)
     ? `Override applied: ${payload.previous_destination || "none"} → ${payload.new_destination}`
     : payload.error || `Override failed (${response.status})`;
   if (response.ok) {
-    await showCase(caseId);
+    await loadCases({ keepSelection: true });
   }
 });
 
 loadHealth();
-loadCases();
+loadCases({ keepSelection: false });
