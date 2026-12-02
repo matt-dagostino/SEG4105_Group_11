@@ -28,6 +28,7 @@ from smartroute.cases import (
 )
 from smartroute.db import DEFAULT_DB_PATH, connect, migrate
 from smartroute.integrations.provider import active_provider_mode
+from smartroute.knowledge import delete_faq, list_faqs, load_faqs_from_db, upsert_faq
 from smartroute.pipeline import (
     PipelineError,
     consume,
@@ -58,8 +59,12 @@ class AppState:
         self.lock = threading.RLock()
         self.conn = connect(DB_PATH, check_same_thread=False)
         migrate(self.conn)
-        self.faqs = load_faq_seed(FAQ_PATH)
-        seed_faqs(self.conn, self.faqs)
+        seed = load_faq_seed(FAQ_PATH)
+        seed_faqs(self.conn, seed)
+        self.faqs = load_faqs_from_db(self.conn)
+
+    def refresh_faqs(self) -> None:
+        self.faqs = load_faqs_from_db(self.conn)
 
     def close(self) -> None:
         with self.lock:
@@ -148,6 +153,9 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             return
         if path == "/admin":
             self._serve_static("admin.html")
+            return
+        if path == "/knowledge":
+            self._serve_static("knowledge.html")
             return
         if path.startswith("/static/"):
             self._serve_static(path[len("/static/") :])
@@ -239,6 +247,15 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                 self._send(404, {"error": "case not found"})
                 return
             self._send(200, detail)
+            return
+
+        if path == "/api/admin/faqs":
+            if not self._can_read_cases():
+                self._send(403, {"error": "unauthorized"})
+                return
+            with state.lock:
+                faqs = list_faqs(state.conn)
+            self._send(200, {"faqs": faqs, "count": len(faqs)})
             return
 
         self._send(404, {"error": "not found"})
@@ -342,6 +359,25 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                 self._send(200, result)
                 return
 
+            if path == "/api/admin/faqs":
+                if not self._authorized():
+                    self._send(403, {"error": "unauthorized"})
+                    return
+                payload = self._read_json()
+                with state.lock:
+                    result = upsert_faq(
+                        state.conn,
+                        faq_id=payload.get("faq_id"),
+                        title=str(payload.get("title") or ""),
+                        phrase=str(payload.get("phrase") or ""),
+                        answer=str(payload.get("answer") or ""),
+                        paraphrases=payload.get("paraphrases") or [],
+                        exclude=payload.get("exclude") or [],
+                    )
+                    state.refresh_faqs()
+                self._send(200, result)
+                return
+
             if path == "/inquiries":
                 payload = self._read_json()
                 raw = parse_raw_inquiry(payload)
@@ -423,8 +459,24 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
                     result = delete_case(state.conn, case_id)
                 self._send(200, result)
                 return
+
+            if path.startswith("/api/admin/faqs/"):
+                if not self._authorized():
+                    self._send(403, {"error": "unauthorized"})
+                    return
+                parts = [part for part in path.split("/") if part]
+                # api admin faqs {id}
+                if len(parts) != 4:
+                    self._send(404, {"error": "not found"})
+                    return
+                faq_id = parts[3]
+                with state.lock:
+                    result = delete_faq(state.conn, faq_id)
+                    state.refresh_faqs()
+                self._send(200, result)
+                return
         except KeyError:
-            self._send(404, {"error": "case not found"})
+            self._send(404, {"error": "not found"})
             return
         except Exception as exc:  # noqa: BLE001
             self._send(500, {"error": str(exc)})

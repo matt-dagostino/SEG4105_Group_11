@@ -83,30 +83,44 @@ def parse_raw_inquiry(item: dict[str, Any]) -> RawInquiry:
 
 
 def seed_faqs(conn: sqlite3.Connection, faqs: Iterable[FaqEntry]) -> None:
-    """Upsert FAQs by stable faq_id. Safe to re-run; does not touch cases."""
+    """
+    Insert seed FAQs. Existing rows keep admin edits to answer/phrase/title;
+    empty paraphrases/exclude are filled from the seed once.
+    """
     columns = {
         row["name"]
         for row in conn.execute("PRAGMA table_info(faq)").fetchall()
     }
     for faq in faqs:
-        if "title" in columns and "phrase" in columns:
+        para_json = json.dumps(list(faq.paraphrases), ensure_ascii=False)
+        exclude_json = json.dumps(list(faq.exclude), ensure_ascii=False)
+        if {"title", "phrase", "paraphrases", "exclude"} <= columns:
+            conn.execute(
+                "INSERT INTO faq(faq_id, answer, phrase, title, paraphrases, exclude) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(faq_id) DO UPDATE SET "
+                "paraphrases = CASE WHEN COALESCE(faq.paraphrases, '') IN ('', '[]') "
+                "THEN excluded.paraphrases ELSE faq.paraphrases END, "
+                "exclude = CASE WHEN COALESCE(faq.exclude, '') IN ('', '[]') "
+                "THEN excluded.exclude ELSE faq.exclude END",
+                (faq.faq_id, faq.answer, faq.phrase, faq.title, para_json, exclude_json),
+            )
+        elif "title" in columns and "phrase" in columns:
             conn.execute(
                 "INSERT INTO faq(faq_id, answer, phrase, title) VALUES (?, ?, ?, ?) "
-                "ON CONFLICT(faq_id) DO UPDATE SET "
-                "answer = excluded.answer, phrase = excluded.phrase, title = excluded.title",
+                "ON CONFLICT(faq_id) DO NOTHING",
                 (faq.faq_id, faq.answer, faq.phrase, faq.title),
             )
         elif "phrase" in columns:
             conn.execute(
                 "INSERT INTO faq(faq_id, answer, phrase) VALUES (?, ?, ?) "
-                "ON CONFLICT(faq_id) DO UPDATE SET "
-                "answer = excluded.answer, phrase = excluded.phrase",
+                "ON CONFLICT(faq_id) DO NOTHING",
                 (faq.faq_id, faq.answer, faq.phrase),
             )
         else:
             conn.execute(
                 "INSERT INTO faq(faq_id, answer) VALUES (?, ?) "
-                "ON CONFLICT(faq_id) DO UPDATE SET answer = excluded.answer",
+                "ON CONFLICT(faq_id) DO NOTHING",
                 (faq.faq_id, faq.answer),
             )
     conn.commit()

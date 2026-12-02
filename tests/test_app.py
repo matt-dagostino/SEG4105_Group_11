@@ -24,6 +24,7 @@ from smartroute.cases import (  # noqa: E402
     set_case_status,
     submit_turn,
 )
+from smartroute.knowledge import delete_faq, list_faqs, load_faqs_from_db, upsert_faq  # noqa: E402
 from smartroute.db import migrate  # noqa: E402
 from smartroute.integrations import mock_connectors_server as mock_server  # noqa: E402
 from smartroute.pipeline import load_faq_seed, seed_faqs  # noqa: E402
@@ -140,6 +141,28 @@ class AppFeatureTestCase(unittest.TestCase):
         self.assertEqual(detail["destination"], "review_queue")
         self.assertEqual(detail["overrides"][0]["actor"], "admin@example.com")
         self.assertEqual(detail["status"], "taken_over")
+
+    def test_knowledge_base_faq_is_used_by_chat(self) -> None:
+        created = upsert_faq(
+            self.conn,
+            title="Turn on your computer",
+            phrase="how do i turn on my computer",
+            answer="Press the power button on the case, then wait for the login screen.",
+            paraphrases=["turn on computer", "power on my pc"],
+        )
+        self.assertTrue(created["faq_id"].startswith("KB-"))
+        faqs = load_faqs_from_db(self.conn)
+        result = submit_turn(
+            self.conn,
+            faqs,
+            "Quick question: how do i turn on my computer please?",
+        )
+        self.assertEqual(result.status, "answered")
+        self.assertIn("power button", result.reply)
+        self.assertEqual(result.source, "Turn on your computer")
+        deleted = delete_faq(self.conn, created["faq_id"])
+        self.assertTrue(deleted["deleted"])
+        self.assertFalse(any(item["faq_id"] == created["faq_id"] for item in list_faqs(self.conn)))
 
     def test_admin_can_reply_to_case(self) -> None:
         opened = submit_turn(

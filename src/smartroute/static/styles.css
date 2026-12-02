@@ -684,6 +684,84 @@ textarea {
   border: 0;
 }
 
+.knowledge-layout {
+  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.15fr);
+}
+
+.faq-list {
+  margin-top: 0.85rem;
+  display: grid;
+  gap: 0.55rem;
+  max-height: min(70vh, 40rem);
+  overflow: auto;
+}
+
+.faq-row {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.75rem 0.85rem;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.faq-row:hover { border-color: rgba(15, 106, 90, 0.35); }
+.faq-row.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.faq-title {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.faq-meta-line,
+.faq-preview {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.faq-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+}
+
+.knowledge-form label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+.knowledge-form label > * { margin-top: 0.3rem; width: 100%; }
+
+.knowledge-form .grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.knowledge-form .field-hint {
+  font-weight: 500;
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.knowledge-form .action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .case-filters {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -792,6 +870,8 @@ textarea {
 
   .admin-override .grid-2 { grid-template-columns: 1fr; }
   .case-filters { grid-template-columns: 1fr; }
+  .knowledge-layout { grid-template-columns: 1fr; }
+  .knowledge-form .grid-2 { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 560px) {
