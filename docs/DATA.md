@@ -29,11 +29,11 @@ erDiagram
       TEXT faq_id FK
     }
     dispatch {
-      TEXT inquiry_id PK_FK
+      TEXT inquiry_id PK, FK
       TEXT destination
     }
     case_state {
-      TEXT inquiry_id PK_FK
+      TEXT inquiry_id PK, FK
       TEXT status
       TEXT provider_mode
       TEXT updated_at
@@ -45,7 +45,7 @@ erDiagram
       TEXT body_redacted
     }
     lead_profile {
-      TEXT inquiry_id PK_FK
+      TEXT inquiry_id PK, FK
       INT budget
       INT company_size
       TEXT urgency
@@ -74,7 +74,7 @@ erDiagram
 | Table.field | Meaning |
 | --- | --- |
 | `faq.title` | Readable source label shown as `Source: …` on grounded answers |
-| `case_state.status` | `open` / `answered` / `qualifying` / `routed` / `review` / `taken_over` |
+| `case_state.status` | `open` / `answered` / `qualifying` / `routed` / `review` / `taken_over` / `resolved` / `completed` / `error` |
 | `case_state.routing_reason` | Why the case was opened (e.g. `unsupported_faq_no_approved_answer`) |
 | `case_state.question_fingerprint` | Normalized question used to reuse one open support case on retry |
 | `case_turn.body_redacted` | Conversation text with emails/phones scrubbed for ordinary views/logs |
