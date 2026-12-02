@@ -1,0 +1,139 @@
+[
+  {
+    "faq_id": "F01",
+    "title": "Refund policy",
+    "phrase": "what is your refund policy",
+    "paraphrases": [
+      "refund policy",
+      "how do refunds work",
+      "can i get a refund"
+    ],
+    "exclude": [],
+    "answer": "Refunds are available within 30 days of purchase when the service has not been activated. Contact support with your order ID to start a refund."
+  },
+  {
+    "faq_id": "F02",
+    "title": "Reset your password",
+    "phrase": "how do i reset my password",
+    "paraphrases": [
+      "i forgot my password",
+      "where can i change my login password",
+      "reset my password",
+      "forgot my password",
+      "change my login password",
+      "change my password on the sign-in page"
+    ],
+    "exclude": [
+      "bulk",
+      "everyone",
+      "all users",
+      "entire company",
+      "admin reset passwords for",
+      "reset passwords for everyone"
+    ],
+    "answer": "On the sign-in page, select Forgot password, enter your account email, and follow the link in the reset email."
+  },
+  {
+    "faq_id": "F03",
+    "title": "Missing password reset email",
+    "phrase": "i did not get the password reset email",
+    "paraphrases": [
+      "missing reset email",
+      "reset email not arriving",
+      "did not receive reset link",
+      "password reset email missing",
+      "no reset email"
+    ],
+    "exclude": [],
+    "answer": "Check spam and promotions folders first. Confirm you entered the email on the account, then select Resend reset email from the Forgot password page. Links expire after 30 minutes."
+  },
+  {
+    "faq_id": "F04",
+    "title": "Update your account email",
+    "phrase": "how do i update my account email",
+    "paraphrases": [
+      "change my account email",
+      "update email address",
+      "change login email",
+      "update my email"
+    ],
+    "exclude": [],
+    "answer": "Sign in, open Settings → Profile, enter the new email, and confirm the verification message sent to both addresses."
+  },
+  {
+    "faq_id": "F05",
+    "title": "Enable two-factor authentication",
+    "phrase": "how do i enable two-factor authentication",
+    "paraphrases": [
+      "enable 2fa",
+      "turn on two factor",
+      "set up two-factor authentication",
+      "enable mfa",
+      "turn on 2fa"
+    ],
+    "exclude": [],
+    "answer": "Go to Settings → Security → Two-factor authentication, choose Authenticator app, scan the QR code, and save your backup codes."
+  },
+  {
+    "faq_id": "F06",
+    "title": "Download an invoice",
+    "phrase": "how do i download an invoice",
+    "paraphrases": [
+      "download invoice",
+      "get my invoice",
+      "where are my invoices",
+      "export invoice pdf"
+    ],
+    "exclude": [],
+    "answer": "Open Billing → Invoices, select the billing period, and choose Download PDF. Workspace owners and billing admins can download invoices."
+  },
+  {
+    "faq_id": "F07",
+    "title": "Invite a teammate",
+    "phrase": "how do i invite a teammate",
+    "paraphrases": [
+      "invite a teammate",
+      "add a user to my workspace",
+      "send an invite to my team",
+      "invite colleague"
+    ],
+    "exclude": [],
+    "answer": "Open Settings → Team → Invite, enter their work email, choose a role, and send the invite. They must accept within 7 days."
+  },
+  {
+    "faq_id": "F08",
+    "title": "Cancel a workspace",
+    "phrase": "how do i cancel my workspace",
+    "paraphrases": [
+      "cancel subscription",
+      "close my workspace",
+      "cancel my account plan"
+    ],
+    "exclude": [],
+    "answer": "Workspace owners can open Billing → Plan → Cancel plan. Access continues through the end of the current billing period."
+  },
+  {
+    "faq_id": "F09",
+    "title": "Change notification preferences",
+    "phrase": "how do i change notification preferences",
+    "paraphrases": [
+      "turn off email notifications",
+      "update notification settings",
+      "manage alerts"
+    ],
+    "exclude": [],
+    "answer": "Open Settings → Notifications and toggle email or in-app alerts by category. Changes save immediately for your user only."
+  },
+  {
+    "faq_id": "F10",
+    "title": "Export workspace data",
+    "phrase": "how do i export my workspace data",
+    "paraphrases": [
+      "export data",
+      "download workspace export",
+      "data export"
+    ],
+    "exclude": [],
+    "answer": "Owners can open Settings → Data → Export workspace. You will receive a download link by email when the archive is ready."
+  }
+]

@@ -37,10 +37,11 @@ env/
 .ruff_cache/
 
 # Local SQLite demo/test databases (Compose volume or host path)
+# Keep data/faq_seed.json and data/fixtures.json tracked for Docker builds.
 *.db
 data/*.db
 data/mock-*.db
-/data/
+data/**/*.db
 
 # Local env (keep .env.example)
 .env

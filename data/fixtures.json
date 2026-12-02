@@ -1,0 +1,34 @@
+[
+  {
+    "id": "Q01",
+    "message": "Hi, what is your refund policy for unused seats?"
+  },
+  {
+    "id": "Q02",
+    "message": "Book a demo for our team next week",
+    "budget": 25000,
+    "company_size": 120,
+    "urgency": "this quarter",
+    "contact": "buyer@example.com"
+  },
+  {
+    "id": "Q03",
+    "message": "Can you share pricing for the enterprise plan?"
+  },
+  {
+    "id": "Q04",
+    "message": "My SSO login keeps failing after the last password reset"
+  },
+  {
+    "id": "Q05",
+    "message": "I need support resetting access and also want to book a demo",
+    "budget": 10000,
+    "company_size": 40,
+    "urgency": "soon",
+    "contact": "mixed@example.com"
+  },
+  {
+    "id": "Q06",
+    "message": "Hello there, just checking in"
+  }
+]
