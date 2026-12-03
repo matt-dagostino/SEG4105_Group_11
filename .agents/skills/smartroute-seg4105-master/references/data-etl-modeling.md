@@ -2,9 +2,9 @@
 
 ## Schema-on-write ETL (implemented)
 
-**Pattern:** Extract → Transform → Load (transactional) → Consume  
-**Code:** `src/smartroute/pipeline.py`  
-**Store:** SQLite via `db.migrate` applying `migrations/*.sql`  
+**Pattern:** Extract → Transform → Load (transactional) → Consume
+**Code:** `src/smartroute/pipeline.py`
+**Store:** SQLite via `db.migrate` applying `migrations/*.sql`
 **Seeds:** `data/fixtures.json` (batch), `data/faq_seed.json` (FAQ bootstrap)
 
 ### Extract
@@ -13,7 +13,7 @@
 - Contact/PII treated as transient for logs; lead contact stored for CRM handoff only; turns redacted
 
 ### Transform
-- Intent classification: `integrations/provider.classify_and_retrieve` (mock keywords or OpenAI)
+- Intent classification: `integrations/provider.classify_and_retrieve` (mock keywords, OpenAI, or Gemini)
 - FAQ grounding: `routing.match_faq` (phrase/paraphrase containment, ≥2 tokens, exclude rules)
 - Destination choice: FAQ → no dispatch; support→helpdesk; sales complete→crm; else review_queue
 - Chat-only: incomplete sales stay `qualifying` (not batch’s one-shot review_queue)
@@ -36,7 +36,7 @@ SmartRoute is an operational demo DB, not a lakehouse. Document:
 
 Maintain Mermaid in `docs/DATA.md`. GitHub Mermaid requires keys as `PK` / `FK` / `PK, FK` — **never** `PK_FK`.
 
-Core entities: `faq`, `inquiry`, `dispatch`, `case_state`, `case_turn`, `lead_profile`, `dispatch_receipt`, `route_override`  
+Core entities: `faq`, `inquiry`, `dispatch`, `case_state`, `case_turn`, `lead_profile`, `dispatch_receipt`, `route_override`
 Knowledge columns: `faq.paraphrases`, `faq.exclude` (JSON text arrays)
 
 ## Data dictionary expansion checklist
@@ -45,7 +45,7 @@ For each table document: name, PK, FKs, nullability, allowed values, producer, c
 
 Critical PII note: `lead_profile.contact` stored for handoff; ordinary logs/API prefer `contact_on_file` boolean; `case_turn.body_redacted` uses `redact.py`.
 
-Statuses: open, answered, qualifying, routed, review, taken_over, resolved, completed, error  
+Statuses: open, answered, qualifying, routed, review, taken_over, resolved, completed, error
 Destinations: crm, helpdesk, review_queue
 
 ## Context DFD — Phase 2 F1–F6 (required)
@@ -82,9 +82,9 @@ CRM + helpdesk = **one** external boundary (F4) with two destinations.
 
 Phase 2 decomposition (keep for coursework; may extend stores for current app features):
 
-1. **1.0** Intake / FAQ check / provider call / record decision → may pass to 2.0  
-2. **2.0** Routing rules; follow-ups via 1.0; CRM/helpdesk; receipts update **D2**  
-3. **3.0** Dashboard/admin FAQ+rules+override into 2.0; outcomes in D2  
+1. **1.0** Intake / FAQ check / provider call / record decision → may pass to 2.0
+2. **2.0** Routing rules; follow-ups via 1.0; CRM/helpdesk; receipts update **D2**
+3. **3.0** Dashboard/admin FAQ+rules+override into 2.0; outcomes in D2
 
 ```mermaid
 flowchart TB

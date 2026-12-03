@@ -101,11 +101,51 @@ class AppFeatureTestCase(unittest.TestCase):
         self.assertEqual(final.status, "routed")
         self.assertEqual(final.destination, "crm")
         self.assertTrue(final.receipt and final.receipt["acknowledged"])
+        self.assertIsInstance(final.receipt.get("handoff_ms"), int)
+        self.assertGreaterEqual(final.receipt["handoff_ms"], 0)
 
         detail = get_case_detail(self.conn, case_id)
         self.assertTrue(detail["qualification"]["contact_on_file"])
         dump = json.dumps(detail)
         self.assertNotIn("sales.lead@example.com", dump)
+
+    def test_high_budget_support_flags_sales(self) -> None:
+        result = submit_turn(
+            self.conn,
+            self.faqs,
+            "My SSO login keeps failing after the last password reset",
+            budget=50000,
+        )
+        self.assertEqual(result.destination, "helpdesk")
+        self.assertEqual(result.routing_reason, "unsupported_faq_high_value_buyer")
+        self.assertIn("sales has been flagged", result.reply)
+
+    def test_ungrounded_policy_is_not_answered_from_the_model(self) -> None:
+        from smartroute.integrations.provider import _apply_grounding_guard
+
+        intent, answer = _apply_grounding_guard(
+            "Can I reset all employee passwords?",
+            "support",
+            "Yes. Use the admin console to reset every account.",
+        )
+        self.assertEqual(intent, "support")
+        self.assertEqual(answer, "")
+
+        mixed_intent, mixed_answer = _apply_grounding_guard(
+            "I need support resetting access and also want to book a demo",
+            "support",
+            "I can help with both right now.",
+        )
+        self.assertEqual(mixed_intent, "review")
+        self.assertEqual(mixed_answer, "")
+
+        kept_intent, kept = _apply_grounding_guard(
+            "tell me about ur company",
+            "support",
+            "SmartRoute routes support questions and qualified sales leads.",
+        )
+        self.assertEqual(kept_intent, "support")
+        self.assertIn("SmartRoute", kept)
 
     def test_unsupported_support_goes_helpdesk(self) -> None:
         result = submit_turn(

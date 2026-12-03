@@ -90,7 +90,7 @@ docker compose down -v
 ## 3-minute demo (qualified lead + unsupported FAQ + knowledge)
 
 1. `docker compose up -d --build` and wait until `docker compose ps` shows `app` healthy.
-2. Open http://localhost:8080/ui. Confirm badge `provider: mock`.
+2. Open http://localhost:8080/ui. The badge shows the active provider (`mock` unless `.env` sets `gemini` or `openai`).
 3. **Unsupported FAQ:** send `My SSO login keeps failing after the last password reset`. Expect helpdesk status + **Open case**. The focused case view shows question, routing reason, and thread.
 4. **Qualified lead:** new browser load of `/ui` (clears case). Send `Book a demo for our team`, then in following turns enter budget `25000`, company size `120`, urgency `this quarter`, contact `lead@example.com` (fields or message text). Expect CRM route + remote id.
 5. In **Admin**, open a case → send a reply → mark resolved or completed → filter by status. Optionally override destination with the demo token (wrong token → 403).
@@ -105,10 +105,11 @@ docker compose down -v
 | Deterministic FAQ grounding on seed + Knowledge CRUD | Broad hallucination audit set |
 | Mock handoff receipts + retry idempotency | Live CRM/helpdesk vendor latency |
 | Compose healthchecks | 99.5% evaluation-window uptime |
-| Keyless mock provider | Paid OpenAI path (optional; needs key) |
+| Keyless mock provider (default) | Optional OpenAI or Gemini path (needs a key in `.env`) |
 
 ## Documentation
 
+* [Deliverables index](docs/DELIVERABLES.md)
 * [Data model / ERD / pipeline](docs/DATA.md)
 * [Software Components](docs/COMPONENTS.md)
 * [System Architecture](docs/ARCHITECTURE.md)

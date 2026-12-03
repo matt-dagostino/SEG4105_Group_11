@@ -194,7 +194,7 @@ async function showCase(caseId, { reloadList = true } = {}) {
     ${
       receipt
         ? `<p class="section-label">Latest receipt</p>
-           <p class="question-block">${escapeHtml(receipt.status || "—")} · ${escapeHtml(receipt.remote_id || "no remote id")} · attempt ${escapeHtml(String(receipt.attempt || 1))}</p>`
+           <p class="question-block">${escapeHtml(receipt.status || "—")} · ${escapeHtml(receipt.remote_id || "no remote id")} · attempt ${escapeHtml(String(receipt.attempt || 1))}${receipt.handoff_ms != null ? ` · ${escapeHtml(String(receipt.handoff_ms))} ms` : ""}</p>`
         : ""
     }
     ${
@@ -204,6 +204,7 @@ async function showCase(caseId, { reloadList = true } = {}) {
     }
     <p class="section-label">Conversation</p>
     ${renderThread(payload.history)}
+    ${renderQualification(payload)}
     <details class="tech-details">
       <summary>Technical details</summary>
       <pre>${escapeHtml(JSON.stringify(payload, null, 2))}</pre>

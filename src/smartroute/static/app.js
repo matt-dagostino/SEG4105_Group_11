@@ -77,6 +77,8 @@ function explainRouting(detail) {
   const map = {
     unsupported_faq_no_approved_answer:
       "Sent to Support because no approved FAQ answered the customer’s question.",
+    unsupported_faq_high_value_buyer:
+      "Sent to Support, and flagged for Sales because the message included a budget.",
     sales_qualification: "Kept with Sales while qualification details are collected.",
     qualified_crm_lead: "Sent to CRM because the sales lead was fully qualified.",
     ambiguous_intent: "Sent to human review because the request was ambiguous.",
@@ -89,6 +91,42 @@ function explainRouting(detail) {
   }
   if (detail.status) return `Current status: ${statusLabel(detail.status)}.`;
   return "Routing details are not available for this record.";
+}
+
+function renderQualification(detail) {
+  const qual = detail.qualification;
+  if (!qual) return "";
+  const missing = qual.missing_fields || [];
+  const hasValue =
+    qual.budget != null ||
+    qual.company_size != null ||
+    qual.urgency ||
+    qual.contact_on_file ||
+    missing.length ||
+    detail.intent === "sales";
+  if (!hasValue) return "";
+  const contact = qual.contact_on_file ? "Yes" : "No";
+  const rows = [
+    ["Budget", qual.budget != null ? String(qual.budget) : "—"],
+    ["Company size", qual.company_size != null ? String(qual.company_size) : "—"],
+    ["Urgency", qual.urgency || "—"],
+    ["Contact on file", contact],
+    ["Still needed", missing.length ? missing.join(", ") : "None"],
+  ];
+  return `
+    <p class="section-label">Lead details for sales</p>
+    <dl class="meta-grid">
+      ${rows
+        .map(
+          ([label, value]) => `
+        <div class="meta-item">
+          <dt>${escapeHtml(label)}</dt>
+          <dd>${escapeHtml(value)}</dd>
+        </div>`
+        )
+        .join("")}
+    </dl>
+  `;
 }
 
 function subjectFromCase(item) {

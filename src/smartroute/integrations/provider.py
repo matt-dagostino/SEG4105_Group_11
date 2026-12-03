@@ -18,7 +18,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
 
-from smartroute.integrations.mock_llm import classify_intent
+from smartroute.integrations.mock_llm import (
+    SALES_PATTERNS,
+    SUPPORT_PATTERNS,
+    _has_match,
+    classify_intent,
+)
 from smartroute.models import FaqEntry, Intent
 from smartroute.routing import match_faq
 
@@ -41,9 +46,10 @@ _GEMINI_SYSTEM = (
     "answer is empty.\n"
     "review: mixed sales and support, or a request that truly needs a human. "
     "answer is empty. Greetings and general questions are not review.\n"
-    "chat: greetings, small talk, and general questions, including questions "
-    "about the company or product. Write a short helpful answer. If you do not "
-    "know a fact, say so and offer support or a demo.\n"
+    "chat: greetings and questions about what SmartRoute is. Write a short answer "
+    "that does not state prices, refund rules, password steps, or other policies. "
+    "A how-to, policy, login, billing, pricing, or demo request is never chat: "
+    "use support, sales, or review and leave answer empty.\n"
     "Examples:\n"
     "hey -> {\"intent\":\"chat\",\"answer\":\"Hi — ask me about SmartRoute, "
     "an account issue, or booking a demo.\"}\n"
@@ -150,7 +156,7 @@ def classify_and_retrieve(message: str, faqs: Sequence[FaqEntry]) -> Classificat
 
     if mode == "gemini":
         try:
-            intent, answer = _gemini_classify(message)
+            intent, answer = _apply_grounding_guard(message, *_gemini_classify(message))
             return ClassificationResult(
                 intent=intent,
                 faq=None,
@@ -274,6 +280,33 @@ def _openai_classify(message: str) -> Intent:
     with urllib.request.urlopen(req, timeout=20) as resp:
         body = json.loads(resp.read().decode("utf-8"))
     return _parse_intent(body["choices"][0]["message"]["content"])
+
+
+_ROUTE_REQUIRED = re.compile(
+    r"\b(policy|policies|refund|password|login|sso|invoice|pricing|price|quote|"
+    r"demo|buy|buying|purchasing|purchase|billing|reset|ticket|error|failing|support|sales)\b|"
+    r"\bhow (do|can|to)\b",
+    re.IGNORECASE,
+)
+
+
+def _apply_grounding_guard(message: str, intent: Intent, answer: str) -> tuple[Intent, str]:
+    """Drop a model-written answer when the message needs an approved source or a handoff.
+
+    Phase 2 requires factual support answers to be approved FAQ text. Anything else
+    escalates. Greetings and questions about the product can still be answered.
+    """
+    if not (answer or "").strip():
+        return intent, ""
+    sales = _has_match(message, SALES_PATTERNS)
+    support = _has_match(message, SUPPORT_PATTERNS)
+    if sales and support:
+        return "review", ""
+    if sales:
+        return "sales", ""
+    if support or _ROUTE_REQUIRED.search(message or ""):
+        return "support", ""
+    return intent, answer
 
 
 def _gemini_classify(message: str) -> tuple[Intent, str]:

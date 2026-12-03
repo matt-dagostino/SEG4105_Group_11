@@ -27,6 +27,7 @@ class RemoteReceipt:
     remote_id: Optional[str] = None
     detail: str = ""
     attempt: int = 1
+    handoff_ms: Optional[int] = None
 
 
 def crm_base_url() -> str:

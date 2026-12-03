@@ -6,8 +6,8 @@ Coursework names, budget, RACI, risks, DFDs, and Phase 2 test numbers live in [p
 
 SmartRoute AI routes B2B customer inquiries: answer from approved FAQ knowledge, open support cases when unsupported, qualify sales leads across turns, hand off to CRM/helpdesk mocks with receipts, and let admins reply/close/override/manage knowledge.
 
-Course: **SEG4105[A00] · Group 11 · Fall 2026 · UOttawa**  
-Team: Matteo Dagostino, Lauren Hong (proposed lead), Devon Knight, Linden Sheehy, Valeriy Popov  
+Course: **SEG4105[A00] · Group 11 · Fall 2026 · UOttawa**
+Team: Matteo Dagostino, Lauren Hong (proposed lead), Devon Knight, Linden Sheehy, Valeriy Popov
 Runtime: **Docker Compose**, host port **8080**, keyless **`PROVIDER_MODE=mock`**
 
 ### Phase 2 vs now
@@ -22,7 +22,7 @@ Browser UIs  →  smartroute.api (ThreadingHTTPServer)
                     ├─ knowledge FAQ CRUD
                     ├─ pipeline batch ETL
                     ├─ SQLite (migrations 001–005)
-                    └─ integrations.provider → mock_llm | openai
+                    └─ integrations.provider → mock_llm | openai | gemini
                          └─ connectors → mock-crm:8091 / mock-helpdesk:8092
 ```
 
@@ -104,7 +104,7 @@ Style: modular agentic pipeline with HTTP integrations (not a microservice mesh)
 
 | Var | Default | Meaning |
 | --- | --- | --- |
-| `PROVIDER_MODE` | `mock` | mock \| openai |
+| `PROVIDER_MODE` | `mock` | mock \| openai \| gemini (`GEMINI_API_KEY`; `GEMINI_API_URL` or `GEMENI_API_URL`) |
 | `OPENAI_API_KEY` | empty | only if openai |
 | `ADMIN_TOKEN` | `smartroute-admin-demo` | write auth |
 | `DEMO_OPEN_CASE_READ` | `true` | open case GETs |
@@ -112,7 +112,7 @@ Style: modular agentic pipeline with HTTP integrations (not a microservice mesh)
 | `FAQ_PATH` | `/app/data/faq_seed.json` | seed file |
 | `CRM_URL` / `HELPDESK_URL` | mock services | connectors |
 
-Volume: `smartroute-demo-data` → `/data`  
+Volume: `smartroute-demo-data` → `/data`
 Profiles: `demo` (seed), `check` (tests), `simulate` (Monte Carlo)
 
 ## Migrations
@@ -148,7 +148,7 @@ Destinations: `crm` `helpdesk` `review_queue`
 | >92% labelled holdout | Not measured here |
 | 99.5% uptime SLO | Not measured |
 | Live CRM/helpdesk | Mocks only |
-| Anthropic fallback | Not implemented; mock/openai only |
+| Anthropic fallback | Not implemented; mock default, optional OpenAI or Gemini |
 | Native mobile | Out of scope (ADR-01) |
 
 When writing PM docs, keep aspirational metrics in **targets** section and measured items in **evidence**.

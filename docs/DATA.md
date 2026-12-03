@@ -82,6 +82,62 @@ erDiagram
 | `dispatch_receipt.*` | Local persistence of outbound ack/failure, including retry attempts |
 | `route_override.*` | Actor, timestamp, previous/new assignment, reason |
 
+### Field dictionary (migrations 001–005)
+
+| Table | Column | Key | Null | Allowed / notes | Producer | Consumer | PII |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| faq | faq_id | PK | no | Stable id (seed `F##` or admin `KB-…`) | seed / knowledge CRUD | match, citation | no |
+| faq | answer | | no | Approved text returned verbatim | seed / admin | chat citation | no |
+| faq | phrase | | no, default `''` | Primary match phrase (002) | seed / admin | `match_faq` | no |
+| faq | title | | no, default `''` | Source label (003) | seed / admin | `Source:` line | no |
+| faq | paraphrases | | no, default `[]` | JSON string array (005) | admin | `match_faq` | no |
+| faq | exclude | | no, default `[]` | JSON string array; hit is rejected (005) | admin | `match_faq` | no |
+| inquiry | inquiry_id | PK | no | `SR-####` support, `C-…` sales, or client id | chat / batch | all case reads | no |
+| inquiry | intent | | no | `support` / `sales` / `review` | classifier | routing | no |
+| inquiry | faq_id | FK → faq | yes | Set only when intent is support and an FAQ grounded the turn | FAQ match | report | no |
+| dispatch | inquiry_id | PK, FK → inquiry | no | At most one current destination | routing | inbox, report | no |
+| dispatch | destination | | no | `crm` / `helpdesk` / `review_queue` | routing / override | connectors | no |
+| case_state | inquiry_id | PK, FK | no | One lifecycle row per inquiry | `submit_turn` | inbox, detail | no |
+| case_state | status | | no | `open` `answered` `qualifying` `routed` `review` `taken_over` `error` `resolved` `completed` | chat / admin | filters | no |
+| case_state | provider_mode | | no | `mock` default; `openai` or `gemini` when that provider answered | provider | `/health`, case detail | no |
+| case_state | created_at, updated_at | | no | UTC ISO-8601 | app | sort | no |
+| case_state | routing_reason | | yes | Why the case opened or was answered | chat | case detail | no |
+| case_state | question_fingerprint | | yes | Normalized text used to reuse an open helpdesk case | chat | reuse lookup | message text, redacted upstream |
+| case_turn | turn_id | PK | no | Autoincrement | chat / admin reply | thread | no |
+| case_turn | inquiry_id | FK | no | | app | thread | no |
+| case_turn | role | | no | `customer` / `assistant` / `system` / `admin` | app | thread | no |
+| case_turn | body_redacted | | no | Emails and phones scrubbed by `redact.py` | app | thread, logs | minimized |
+| case_turn | created_at | | no | UTC ISO-8601 | app | order | no |
+| lead_profile | inquiry_id | PK, FK | no | | qualification | CRM payload | no |
+| lead_profile | budget, company_size | | yes | Positive integers when present | UI or text parse | CRM | no |
+| lead_profile | urgency | | yes | Free-text window | UI or text parse | CRM | no |
+| lead_profile | contact | | yes | Email for CRM handoff only | UI or text parse | outbound CRM mock | **yes** — API shows `contact_on_file`, not the raw value |
+| dispatch_receipt | receipt_id | PK | no | One row per attempt | connector | audit | no |
+| dispatch_receipt | inquiry_id | FK | no | | connector | retry evidence | no |
+| dispatch_receipt | destination | | no | `crm` / `helpdesk` / `review_queue` | connector | audit | no |
+| dispatch_receipt | remote_id | | yes | Mock record id when acknowledged | connector | chat reference | no |
+| dispatch_receipt | status | | no | `acknowledged` / `failed` / `pending` | connector | retry | no |
+| dispatch_receipt | attempt | | no | 1 then 2 on lost ack | connector | idempotency tests | no |
+| dispatch_receipt | detail, created_at | | detail yes | Failure text; timestamp required | connector | audit | no |
+| route_override | override_id | PK | no | | admin override | audit | no |
+| route_override | inquiry_id | FK | no | | admin | audit | no |
+| route_override | actor | | no | Named admin actor | admin | audit | operator id |
+| route_override | previous_destination | | yes | Destination before the change | admin | audit | no |
+| route_override | new_destination | | no | `crm` / `helpdesk` / `review_queue` | admin | re-dispatch | no |
+| route_override | reason, created_at | | no | Required reason and timestamp | admin | audit | no |
+| case_counter | name | PK | no | `support` | migration | id allocator | no |
+| case_counter | next_value | | no | Next `SR-####` integer; seed starts at 1042 | chat | id allocator | no |
+
+Owners: `crm` → Sales, `helpdesk` → Support agent, `review_queue` → Human review.
+
+## Schema-on-read ELT
+
+Schema-on-read ELT is **not implemented**. SmartRoute is an operational SQLite demo, not a lakehouse. Analytical ELT would copy receipts and cases into a warehouse and transform them later (for example with dbt). This deliverable uses schema-on-write ETL: extract fixtures or a chat turn, transform intent/FAQ/destination, load inside a SQLite transaction, then consume via `/report` and the UIs.
+
+## Query scripts
+
+Runnable examples: [docs/queries/cases.sql](queries/cases.sql) (open cases, FAQ catalog, receipt retries, override audit).
+
 ## Pipeline diagram
 
 ```mermaid
@@ -95,6 +151,7 @@ flowchart TD
     Intent -->|sales complete| CRM[connectors → mock-crm]
     Intent -->|support no FAQ| HD[connectors → mock-helpdesk]
     Intent -->|review| RQ[review_queue receipt]
+    Intent -->|gemini general chat| ChatAns[Answer in chat, no case]
     CRM --> Receipts[dispatch_receipt]
     HD --> Receipts
     Admin[Admin UI override] --> Override[route_override + re-dispatch]

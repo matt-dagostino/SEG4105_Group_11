@@ -13,6 +13,7 @@ SALES_PATTERNS = [
         r"\bpricing\b",
         r"\bquote\b",
         r"\bbuy\b",
+        r"\bpurchas(?:e|ing)\b",
         r"\bsales\b",
         r"book a demo",
     )

@@ -84,6 +84,7 @@ function renderThread(history) {
 function renderMeta(detail) {
   const items = [
     ["Destination", destinationLabel(detail.destination) || "—"],
+    ["Owner", detail.owner || destinationLabel(detail.destination) || "—"],
     ["Intent", detail.intent || "—"],
     ["Source", detail.source || "—"],
     ["Provider", detail.provider_mode || "—"],
@@ -95,6 +96,9 @@ function renderMeta(detail) {
       "Latest receipt",
       `${receipt.status || "—"}${receipt.remote_id ? ` · ${receipt.remote_id}` : ""}`,
     ]);
+    if (receipt.handoff_ms != null) {
+      items.push(["Handoff time", `${receipt.handoff_ms} ms`]);
+    }
   }
   return `
     <dl class="meta-grid">
@@ -159,6 +163,7 @@ function renderDetail(detail) {
     <p class="section-label">Conversation</p>
     ${renderThread(detail.history)}
 
+    ${renderQualification(detail)}
     ${renderMeta(detail)}
 
     <details class="tech-details">
