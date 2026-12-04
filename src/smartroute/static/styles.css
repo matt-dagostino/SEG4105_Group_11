@@ -3635,10 +3635,12 @@ body.is-thinking .spark .wheel {
   list-style: none; /* List bullets: none */
   display: grid; /* Grid container: lays children on a grid */
   gap: 4px; /* Space between children: 4px */
+  grid-template-columns: minmax(0, 1fr); /* One column that may shrink below its content width, so long rows cannot push past the tile */
 }
 
 /* Styles the tile item */
 .tile-item {
+  min-width: 0; /* Lets the row shrink to the column instead of its content width */
   display: flex; /* Flex container: lays children in a row/column */
   align-items: center; /* Cross-axis alignment of children: center */
   justify-content: space-between; /* Main-axis distribution of children: space-between */
@@ -4984,4 +4986,52 @@ select:focus {
   select:focus {
     transform: none; /* Moves/scales/rotates the element: none */
   }
+}
+
+/* ---------- Suggested questions stay available after the first message ---------- */
+/* Styles the suggestions block once the chat has started: a single scrolling strip above the message box */
+.chips-block.compact {
+  max-width: none; /* Uses the full width of the message box */
+  margin: 0 0 12px; /* Space below, separating it from the message box */
+  display: grid; /* Stacks the chip row and the topic row */
+  gap: 8px; /* Space between the two rows */
+}
+
+/* Styles both rows in the compact strip */
+.chips-block.compact .chips,
+.chips-block.compact .topic-cards {
+  display: flex; /* Lays the items in one row */
+  flex-wrap: nowrap; /* Keeps them on a single line */
+  justify-content: flex-start; /* Starts from the left edge */
+  gap: 8px; /* Space between items */
+  margin: 0; /* Removes the welcome-screen spacing */
+  overflow-x: auto; /* Scrolls sideways when the items do not fit */
+  scrollbar-width: none; /* Hides the scrollbar in Firefox */
+}
+
+/* Hides the scrollbar in Chrome and Safari */
+.chips-block.compact .chips::-webkit-scrollbar,
+.chips-block.compact .topic-cards::-webkit-scrollbar {
+  display: none; /* Hides the scrollbar */
+}
+
+/* Turns each topic card into a small pill */
+.chips-block.compact .topic-card {
+  flex: 0 0 auto; /* Keeps its natural width inside the scrolling row */
+  width: auto; /* Sizes to its title only */
+  min-height: 0; /* Drops the tall card height */
+  padding: 6px 14px; /* Pill-sized padding */
+  border-radius: 999px; /* Fully rounded ends */
+}
+
+/* Keeps only the title on each topic pill */
+.chips-block.compact .topic-desc,
+.chips-block.compact .topic-icon {
+  display: none; /* Hides the description and icon */
+}
+
+/* Keeps the chips from shrinking inside the scrolling row */
+.chips-block.compact .chip {
+  flex: 0 0 auto; /* Keeps its natural width */
+  white-space: nowrap; /* Keeps the label on one line */
 }
