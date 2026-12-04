@@ -1,81 +1,95 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SmartRoute AI — Knowledge</title>
-  <link rel="stylesheet" href="/static/styles.css" />
-</head>
-<body>
-  <div class="shell">
-    <header class="top">
-      <div class="brand-block">
-        <p class="brand">SmartRoute AI</p>
-        <h1 class="page-title">Knowledge</h1>
-        <p class="page-sub">Add approved FAQ answers the chat AI can ground against. Matched by phrase or paraphrase.</p>
-      </div>
-      <nav class="nav" aria-label="Primary">
-        <a href="/ui" data-nav="/ui">Chat</a>
-        <a href="/cases" data-nav="/cases">Cases</a>
-        <a href="/knowledge" data-nav="/knowledge">Knowledge</a>
-        <a href="/admin" data-nav="/admin">Admin</a>
-        <span id="providerBadge" class="badge">provider…</span>
-      </nav>
-    </header>
+<!DOCTYPE html> <!-- Tells the browser this is an HTML5 page -->
+<html lang="en"> <!-- Root element; the page language is English -->
+<head> <!-- Start of the head (information about the page, not shown on it) -->
+  <meta charset="utf-8" /> <!-- Use the UTF-8 character set so symbols display correctly -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" /> <!-- Make the page scale properly on phones -->
+  <title>SmartRoute AI — Knowledge</title> <!-- Text shown in the browser tab -->
+  <link rel="stylesheet" href="/static/styles.css" /> <!-- Load the shared stylesheet that styles every page -->
+</head> <!-- End of the head -->
+<body> <!-- Start of the visible page -->
+  <div class="shell"> <!-- Main page wrapper (width and padding) -->
+    <header class="top"> <!-- Page header with the title and the navigation -->
+      <div class="brand-block"> <!-- Block holding the brand and page title -->
+        <p class="brand">SmartRoute AI</p> <!-- Brand name; app.js replaces it with the logo link -->
+        <h1 class="page-title">Knowledge</h1> <!-- Page heading: Knowledge -->
+        <p class="page-sub">Add approved FAQ answers the assistant can ground against. Matched by phrase or paraphrase.</p> <!-- One-line description of the page -->
+      </div> <!-- End of the title block -->
+      <nav class="nav" aria-label="Primary"> <!-- Navigation menu (shown as the left sidebar) -->
+        <a href="/ui" data-nav="/ui">New session</a> <!-- Link to the chat page -->
+        <a href="/cases" data-nav="/cases">Cases</a> <!-- Link to the Cases page -->
+        <a href="/knowledge" data-nav="/knowledge">Knowledge</a> <!-- Link to this Knowledge page -->
+        <span id="providerBadge" class="badge">provider…</span> <!-- Badge that shows which AI provider is active (filled by JavaScript) -->
+      </nav> <!-- End of the navigation -->
+    </header> <!-- End of the header -->
 
-    <main class="workspace knowledge-layout">
-      <section class="panel panel-pad">
-        <div class="panel-head">
-          <h2>Knowledge base</h2>
-          <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
-        </div>
-        <label class="token-field">Admin token
-          <input id="token" type="password" value="smartroute-admin-demo" placeholder="Required for writes" autocomplete="current-password" />
-        </label>
-        <label>Search
-          <input id="faqSearch" type="search" placeholder="Search title, phrase, or id…" />
-        </label>
-        <div id="faqList" class="faq-list" aria-live="polite"></div>
-      </section>
+    <section class="banner" aria-label="Teach the assistant once"> <!-- Banner explaining what the page is for -->
+      <div class="banner-copy"> <!-- Text part of the banner -->
+        <h2>Teach the assistant once</h2> <!-- Banner heading -->
+        <p>Approved answers are returned verbatim and matched by phrase or paraphrase.</p> <!-- Banner description -->
+        <div class="banner-actions"> <!-- Row of banner buttons -->
+          <a class="btn btn-light btn-arrow" href="/ui">Test in a session</a> <!-- Button that opens the chat to test an answer -->
+          <a class="banner-link" href="/cases">View cases</a> <!-- Link to the Cases page -->
+        </div> <!-- End of the buttons row -->
+      </div> <!-- End of the banner text -->
+      <div class="banner-cards"> <!-- Small shortcut cards in the banner -->
+        <a class="banner-card" href="/ui"><strong>Session</strong><span>Ask a question to test.</span></a> <!-- Shortcut card to the chat -->
+        <a class="banner-card" href="/cases"><strong>Cases</strong><span>Unanswered questions land here.</span></a> <!-- Shortcut card to the Cases page -->
+      </div> <!-- End of the shortcut cards -->
+    </section> <!-- End of the banner -->
 
-      <section class="panel panel-pad">
-        <div class="panel-head">
-          <h2 id="formHeading">Add FAQ entry</h2>
-          <button id="newFaqBtn" class="btn btn-ghost btn-sm" type="button">New</button>
-        </div>
-        <form id="faqForm" class="knowledge-form">
-          <input type="hidden" id="editingId" value="" />
-          <div class="grid-2">
-            <label>Title
-              <input id="faqTitle" required placeholder="Reset your password" />
-            </label>
-            <label>ID <span class="field-hint">(optional)</span>
-              <input id="faqId" placeholder="Auto KB-001" />
-            </label>
-          </div>
-          <label>Match phrase <span class="field-hint">(at least two words)</span>
-            <input id="faqPhrase" required placeholder="how do i reset my password" />
-          </label>
-          <label>Paraphrases <span class="field-hint">(one per line)</span>
-            <textarea id="faqParaphrases" rows="4" placeholder="forgot my password&#10;reset my password"></textarea>
-          </label>
-          <label>Exclude phrases <span class="field-hint">(optional, one per line)</span>
-            <textarea id="faqExclude" rows="3" placeholder="bulk&#10;everyone"></textarea>
-          </label>
-          <label>Approved answer
-            <textarea id="faqAnswer" rows="5" required placeholder="Write the grounded answer customers should receive…"></textarea>
-          </label>
-          <div class="action-row">
-            <button class="btn btn-primary" type="submit" id="saveFaqBtn">Save to knowledge base</button>
-            <button class="btn btn-danger btn-sm" type="button" id="deleteFaqBtn" hidden>Delete</button>
-          </div>
-          <div id="faqResult" class="state-box" hidden style="margin-top: 0.75rem"></div>
-        </form>
-      </section>
-    </main>
-  </div>
+    <main class="workspace knowledge-layout"> <!-- Main content: FAQ list on the left, edit form on the right -->
+      <section class="panel panel-pad"> <!-- Left panel: the list of FAQs -->
+        <div class="panel-head"> <!-- Panel heading row -->
+          <h2>Knowledge base</h2> <!-- Panel heading: Knowledge base -->
+          <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button> <!-- Button that reloads the FAQ list -->
+        </div> <!-- End of the heading row -->
+        <label class="token-field">Admin token <!-- Admin token field with its label -->
+          <input id="token" type="password" value="smartroute-admin-demo" placeholder="Required for writes" autocomplete="current-password" /> <!-- Token text box (hidden characters) -->
+        </label> <!-- End of the token field -->
+        <label>Search <!-- Search field with its label -->
+          <input id="faqSearch" type="search" placeholder="Search title, phrase, or id…" /> <!-- Text box to search FAQs -->
+        </label> <!-- End of the search field -->
+        <div id="faqList" class="faq-list" aria-live="polite"></div> <!-- Container where the FAQ rows are drawn -->
+      </section> <!-- End of the left panel -->
 
-  <script src="/static/app.js"></script>
-  <script src="/static/knowledge.js"></script>
-</body>
-</html>
+      <section class="panel panel-pad"> <!-- Right panel: the add/edit form -->
+        <div class="panel-head"> <!-- Panel heading row -->
+          <h2 id="formHeading">Add FAQ entry</h2> <!-- Form heading (changes between Add and Edit) -->
+          <button id="newFaqBtn" class="btn btn-ghost btn-sm" type="button">New</button> <!-- Button that clears the form to add a new FAQ -->
+        </div> <!-- End of the heading row -->
+        <form id="faqForm" class="knowledge-form"> <!-- The FAQ form -->
+          <input type="hidden" id="editingId" value="" /> <!-- Hidden field holding the id of the FAQ being edited -->
+          <div class="grid-2"> <!-- Two-column row for title and id -->
+            <label>Title <!-- Title field -->
+              <input id="faqTitle" required placeholder="Reset your password" /> <!-- Text box for the FAQ title -->
+            </label> <!-- End of the title field -->
+            <label>ID <span class="field-hint">(optional)</span> <!-- Id field (optional) -->
+              <input id="faqId" placeholder="Auto KB-001" /> <!-- Text box for the id -->
+            </label> <!-- End of the id field -->
+          </div> <!-- End of the two-column row -->
+          <label>Match phrase <span class="field-hint">(at least two words)</span> <!-- Match phrase field -->
+            <input id="faqPhrase" required placeholder="how do i reset my password" /> <!-- Text box for the phrase customers might ask -->
+          </label> <!-- End of the match phrase field -->
+          <label>Paraphrases <span class="field-hint">(one per line)</span> <!-- Paraphrases field -->
+            <textarea id="faqParaphrases" rows="4" placeholder="forgot my password&#10;reset my password"></textarea> <!-- Text area, one paraphrase per line -->
+          </label> <!-- End of the paraphrases field -->
+          <label>Exclude phrases <span class="field-hint">(optional, one per line)</span> <!-- Exclude phrases field -->
+            <textarea id="faqExclude" rows="3" placeholder="bulk&#10;everyone"></textarea> <!-- Text area, one excluded phrase per line -->
+          </label> <!-- End of the exclude field -->
+          <label>Approved answer <!-- Approved answer field -->
+            <textarea id="faqAnswer" rows="5" required placeholder="Write the grounded answer customers should receive…"></textarea> <!-- Text area for the answer customers will receive -->
+          </label> <!-- End of the answer field -->
+          <div class="action-row"> <!-- Row of form buttons -->
+            <button class="btn btn-primary" type="submit" id="saveFaqBtn">Save to knowledge base</button> <!-- Button that saves the FAQ -->
+            <button class="btn btn-danger btn-sm" type="button" id="deleteFaqBtn" hidden>Delete</button> <!-- Delete button (hidden until an existing FAQ is open) -->
+          </div> <!-- End of the buttons row -->
+          <div id="faqResult" class="state-box" hidden style="margin-top: 0.75rem"></div> <!-- Box where the save/delete result appears -->
+        </form> <!-- End of the form -->
+      </section> <!-- End of the right panel -->
+    </main> <!-- End of the main content -->
+  </div> <!-- End of the page wrapper -->
+
+  <script src="/static/app.js"></script> <!-- Load the shared helper functions -->
+  <script src="/static/knowledge.js"></script> <!-- Load this page's logic -->
+</body> <!-- End of the visible page -->
+</html> <!-- End of the HTML document -->
