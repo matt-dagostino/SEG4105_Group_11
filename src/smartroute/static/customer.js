@@ -130,7 +130,9 @@ async function sendMessage(rawMessage) { // Sends a message to the server and sh
   appendCustomer(message); // Show the customer's message in the conversation
   document.getElementById("message").value = ""; // Empty the message box
   autosize(); // Shrink the box back to one line
-  document.getElementById("starters").hidden = true; // Hide the suggestion chips and cards
+  const starters = document.getElementById("starters"); // Find the suggested-question block
+  starters.classList.add("compact"); // Shrink it to a single scrolling strip so it stays visible during the chat
+  document.getElementById("composerWrap").prepend(starters); // Move it just above the message box so the questions stay one click away
   const stage = document.getElementById("chatStage"); // Find the chat area
   if (stage.classList.contains("is-empty")) { // If this is the first message...
     stage.classList.remove("is-empty"); // ...switch from the welcome layout to the conversation layout
