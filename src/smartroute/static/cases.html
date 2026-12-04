@@ -1,77 +1,151 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SmartRoute AI — Cases</title>
-  <link rel="stylesheet" href="/static/styles.css" />
-</head>
-<body>
-  <div class="shell">
-    <header class="top">
-      <div class="brand-block">
-        <p class="brand">SmartRoute AI</p>
-        <h1 class="page-title">Cases</h1>
-        <p class="page-sub">Review what customers asked, why it was escalated, and where each case stands.</p>
-      </div>
-      <nav class="nav" aria-label="Primary">
-        <a href="/ui" data-nav="/ui">Chat</a>
-        <a href="/cases" data-nav="/cases">Cases</a>
-        <a href="/knowledge" data-nav="/knowledge">Knowledge</a>
-        <a href="/admin" data-nav="/admin">Admin</a>
-        <span id="providerBadge" class="badge">provider…</span>
-      </nav>
-    </header>
+<!DOCTYPE html> <!-- Tells the browser this is an HTML5 page -->
+<html lang="en"> <!-- Root element; the page language is English -->
+<head> <!-- Start of the head (information about the page, not shown on it) -->
+  <meta charset="utf-8" /> <!-- Use the UTF-8 character set so symbols display correctly -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" /> <!-- Make the page scale properly on phones -->
+  <title>SmartRoute AI — Cases</title> <!-- Text shown in the browser tab -->
+  <link rel="stylesheet" href="/static/styles.css" /> <!-- Load the shared stylesheet that styles every page -->
+</head> <!-- End of the head -->
+<body> <!-- Start of the visible page -->
+  <div class="shell"> <!-- Main page wrapper (width and padding) -->
+    <header class="top"> <!-- Page header with the title and the navigation -->
+      <div class="brand-block"> <!-- Block holding the brand and page title -->
+        <p class="brand">SmartRoute AI</p> <!-- Brand name; app.js replaces it with the logo link -->
+        <h1 class="page-title">Cases</h1> <!-- Page heading: Cases -->
+        <p class="page-sub">Review what customers asked, reply, update status, or re-route each case.</p> <!-- One-line description of the page -->
+      </div> <!-- End of the title block -->
+      <nav class="nav" aria-label="Primary"> <!-- Navigation menu (shown as the left sidebar) -->
+        <a href="/ui" data-nav="/ui">New session</a> <!-- Link to the chat page -->
+        <a href="/cases" data-nav="/cases">Cases</a> <!-- Link to this Cases page -->
+        <a href="/knowledge" data-nav="/knowledge">Knowledge</a> <!-- Link to the Knowledge page -->
+        <span id="providerBadge" class="badge">provider…</span> <!-- Badge that shows which AI provider is active (filled by JavaScript) -->
+      </nav> <!-- End of the navigation -->
+    </header> <!-- End of the header -->
 
-    <main class="workspace" id="workspace">
-      <section class="panel panel-pad" id="inboxPanel" aria-labelledby="inboxHeading">
-        <div class="panel-head">
-          <h2 id="inboxHeading">Inbox</h2>
-        </div>
-        <form id="filterForm" class="case-filters" aria-label="Filter cases">
-          <label>Status
-            <select id="filterStatus">
-              <option value="">All open</option>
-              <option value="open">Open</option>
-              <option value="qualifying">Qualifying</option>
-              <option value="routed">Routed</option>
-              <option value="review">In review</option>
-              <option value="taken_over">Taken over</option>
-              <option value="error">Needs retry</option>
-            </select>
-          </label>
-          <label>Destination
-            <select id="filterDestination">
-              <option value="">All destinations</option>
-              <option value="crm">CRM</option>
-              <option value="helpdesk">Support</option>
-              <option value="review_queue">Human review</option>
-            </select>
-          </label>
-          <label class="filter-search">Search
-            <input id="filterQuery" type="search" placeholder="Case ID or question…" />
-          </label>
-          <div class="filter-actions">
-            <button class="btn btn-primary btn-sm" type="submit">Apply</button>
-            <button class="btn btn-ghost btn-sm" type="button" id="clearFilters">Clear</button>
-          </div>
-        </form>
-        <div id="caseList" class="inbox" aria-live="polite"></div>
-      </section>
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav> <!-- Breadcrumb trail (filled by JavaScript, e.g. Home › Cases › Case X) -->
 
-      <section class="panel panel-pad" aria-labelledby="detailHeading">
-        <div class="panel-head">
-          <h2 id="detailHeading">Case</h2>
-          <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
-        </div>
-        <div id="detail">
-          <p class="detail-empty">Select a case from the inbox to review it.</p>
-        </div>
-      </section>
-    </main>
-  </div>
+    <section class="stats" aria-label="Case summary" data-stats></section> <!-- Row of summary tiles (filled by JavaScript) -->
 
-  <script src="/static/app.js"></script>
-  <script src="/static/cases.js"></script>
-</body>
-</html>
+    <main class="cases-app"> <!-- Main content: filter sidebar plus the main area -->
+      <aside class="filter-rail panel panel-pad" aria-label="Filters"> <!-- Left sidebar containing the filters -->
+        <div class="panel-head"> <!-- Sidebar heading row -->
+          <h2>Filters</h2> <!-- Sidebar heading: Filters -->
+          <button id="refreshBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button> <!-- Button that reloads the case list -->
+        </div> <!-- End of the heading row -->
+        <form id="filterForm" class="case-filters" aria-label="Filter cases"> <!-- Filter form; changing a field updates the list -->
+          <label class="filter-search"><span class="filter-cap">Search</span> <!-- Search field with its small caption -->
+            <input id="filterQuery" type="search" placeholder="Case ID or question…" /> <!-- Text box to search by case id or question -->
+          </label> <!-- End of the search field -->
+          <label class="filter-status"><span class="filter-cap">Status</span> <!-- Status filter with its caption -->
+            <select id="filterStatus"> <!-- Status dropdown -->
+              <option value="">All statuses</option> <!-- Option: show all statuses -->
+              <option value="open">Open</option> <!-- Option: Open -->
+              <option value="qualifying">Qualifying</option> <!-- Option: Qualifying -->
+              <option value="routed">Routed</option> <!-- Option: Routed -->
+              <option value="review">In review</option> <!-- Option: In review -->
+              <option value="taken_over">Taken over</option> <!-- Option: Taken over -->
+              <option value="resolved">Resolved</option> <!-- Option: Resolved -->
+              <option value="completed">Completed</option> <!-- Option: Completed -->
+              <option value="error">Needs retry</option> <!-- Option: Needs retry -->
+              <option value="answered">Answered</option> <!-- Option: Answered -->
+            </select> <!-- End of the status dropdown -->
+          </label> <!-- End of the status filter -->
+          <label class="filter-dest"><span class="filter-cap">Destination</span> <!-- Destination filter with its caption -->
+            <select id="filterDestination"> <!-- Destination dropdown -->
+              <option value="">All destinations</option> <!-- Option: show all destinations -->
+              <option value="crm">CRM</option> <!-- Option: CRM -->
+              <option value="helpdesk">Support</option> <!-- Option: Support -->
+              <option value="review_queue">Human review</option> <!-- Option: Human review -->
+            </select> <!-- End of the destination dropdown -->
+          </label> <!-- End of the destination filter -->
+          <div class="filter-actions"> <!-- Area for the filter actions -->
+            <button class="btn btn-link" type="button" id="clearFilters">Clear filters</button> <!-- Text-style button that resets all filters -->
+          </div> <!-- End of the actions area -->
+        </form> <!-- End of the filter form -->
+
+        <div class="token-field token-module"> <!-- Admin token module (placed at the bottom of the sidebar) -->
+    <label class="token-label" for="token">Admin token <small>For replies and overrides</small></label> <!-- Label for the token field with a short explanation -->
+    <div class="token-input"> <!-- Wrapper that lets the eye button sit inside the text box -->
+      <input id="token" type="password" value="smartroute-admin-demo" placeholder="Required for writes" autocomplete="current-password" /> <!-- Token text box (hidden characters by default) -->
+      <button type="button" class="token-toggle" id="tokenToggle" aria-label="Show token" aria-pressed="false" title="Show token"></button> <!-- Eye button that shows or hides the token -->
+    </div> <!-- End of the wrapper -->
+  </div> <!-- End of the token module -->
+      </aside> <!-- End of the sidebar -->
+
+      <section class="cases-main"> <!-- Main area on the right -->
+        <div id="listView" class="panel panel-pad"> <!-- View 1: the list view -->
+          <div class="tabbar" role="tablist" aria-label="Cases views"> <!-- Tab bar with two tabs -->
+            <button type="button" class="tab-btn is-active" role="tab" id="tabInbox" aria-selected="true" aria-controls="paneInbox">Inbox <span class="count-chip" id="caseCount"></span></button> <!-- Inbox tab with the number of cases -->
+            <button type="button" class="tab-btn" role="tab" id="tabPerf" aria-selected="false" aria-controls="panePerf">Performance</button> <!-- Performance tab -->
+          </div> <!-- End of the tab bar -->
+          <div id="paneInbox" role="tabpanel" aria-labelledby="tabInbox"> <!-- Inbox tab content -->
+            <div id="caseList" class="inbox" aria-live="polite"></div> <!-- Container where the case rows are drawn -->
+          </div> <!-- End of the inbox tab content -->
+          <div id="panePerf" role="tabpanel" aria-labelledby="tabPerf" hidden> <!-- Performance tab content (hidden until its tab is chosen) -->
+            <section class="admin-report action-card"> <!-- Performance report section -->
+  <div class="panel-head"> <!-- Report heading row -->
+              <h3 class="section-label">Performance report</h3> <!-- Report heading -->
+    <button id="reportBtn" class="btn btn-ghost btn-sm" type="button">Refresh report</button> <!-- Button that reloads the report -->
+  </div> <!-- End of the heading row -->
+  <div id="performanceReport" class="report" aria-live="polite"><div class="state-box">Loading report…</div></div> <!-- Container where the report is drawn -->
+</section> <!-- End of the report section -->
+          </div> <!-- End of the performance tab content -->
+        </div> <!-- End of the list view -->
+        
+        <div id="caseView" class="panel panel-pad" hidden> <!-- View 2: the open case (hidden until a case is chosen) -->
+          <div id="detail"></div> <!-- Container where the case details are drawn -->
+          <form id="replyForm" class="admin-reply action-card" hidden> <!-- Reply form (hidden until a case is open) -->
+  <h3 class="section-label">Reply to customer <span class="action-target" data-target></span></h3> <!-- Reply form heading with the open case id -->
+  <label>Message <!-- Message label -->
+    <textarea id="replyMessage" rows="4" required placeholder="Write a reply for the case thread…"></textarea> <!-- Text box for the reply -->
+  </label> <!-- End of the message label -->
+  <div class="form-actions"> <!-- Row holding the form buttons -->
+    <button class="btn btn-primary" type="submit">Send reply</button> <!-- Button that sends the reply -->
+    <button class="btn btn-ghost" type="button" id="cancelReply">Cancel</button> <!-- Button that clears the reply -->
+  </div> <!-- End of the buttons row -->
+  <div id="replyResult" class="state-box" hidden></div> <!-- Box where the result message appears -->
+</form> <!-- End of the reply form -->
+          <div class="case-actions"> <!-- Container for the status and override cards -->
+            <div id="lifecycleActions" class="admin-actions action-card" hidden> <!-- Status card (hidden until a case is open) -->
+  <h3 class="section-label">Status <span class="action-target" data-target></span></h3> <!-- Status card heading with the open case id -->
+  <div class="action-row"> <!-- Row of status buttons -->
+    <button type="button" class="btn btn-primary btn-sm" id="resolveBtn">Mark resolved</button> <!-- Button: mark the case resolved -->
+    <button type="button" class="btn btn-primary btn-sm" id="completeBtn">Mark completed</button> <!-- Button: mark the case completed -->
+    <button type="button" class="btn btn-danger btn-sm" id="deleteBtn">Delete case</button> <!-- Button: delete the case -->
+  </div> <!-- End of the buttons row -->
+  <div id="lifecycleResult" class="state-box" hidden></div> <!-- Box where the result message appears -->
+</div> <!-- End of the status card -->
+            <form id="overrideForm" class="admin-override action-card"> <!-- Override form: send the case to a different destination -->
+  <h3 class="section-label">Override route <span class="action-target" data-target></span></h3> <!-- Override heading with the open case id -->
+  <input type="hidden" id="overrideCase" /> <!-- Hidden field holding the case id -->
+  <div class="grid-2"> <!-- Two-column row for the first two fields -->
+    <label>New destination <!-- Destination field -->
+      <select id="newDestination"> <!-- Dropdown of possible destinations -->
+        <option value="crm">CRM (Sales representative)</option> <!-- Option: CRM -->
+        <option value="helpdesk">Support agent / helpdesk</option> <!-- Option: Support -->
+        <option value="review_queue">Human review queue</option> <!-- Option: Human review queue -->
+      </select> <!-- End of the dropdown -->
+    </label> <!-- End of the destination field -->
+    <label>Actor <!-- Actor field (who is making the change) -->
+      <input id="actor" value="admin@smartroute.local" required /> <!-- Text box with the admin email -->
+    </label> <!-- End of the actor field -->
+  </div> <!-- End of the two-column row -->
+  <label>Reason <!-- Reason field -->
+    <input id="reason" required placeholder="Why override?" /> <!-- Text box for the reason for the override -->
+  </label> <!-- End of the reason field -->
+  <div class="form-actions"> <!-- Row holding the form buttons -->
+    <button class="btn btn-primary" type="submit">Apply override</button> <!-- Button that applies the override -->
+    <button class="btn btn-ghost" type="button" id="cancelOverride">Cancel</button> <!-- Button that clears the reason -->
+  </div> <!-- End of the buttons row -->
+  <div id="overrideResult" class="state-box" hidden></div> <!-- Box where the result message appears -->
+</form> <!-- End of the override form -->
+          </div> <!-- End of the status/override container -->
+        </div> <!-- End of the case view -->
+      </section> <!-- End of the main area -->
+    </main> <!-- End of the content area -->
+  </div> <!-- End of the page wrapper -->
+
+  <script src="/static/app.js"></script> <!-- Load the shared helper functions -->
+  <script src="/static/cases.js"></script> <!-- Load this page's logic -->
+</body> <!-- End of the visible page -->
+</html> <!-- End of the HTML document -->

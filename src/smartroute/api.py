@@ -153,7 +153,7 @@ class SmartRouteHandler(BaseHTTPRequestHandler):
             self._serve_static("cases.html")
             return
         if path == "/admin":
-            self._serve_static("admin.html")
+            self._serve_static("cases.html")
             return
         if path == "/knowledge":
             self._serve_static("knowledge.html")

@@ -1,80 +1,93 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SmartRoute AI — Chat</title>
-  <link rel="stylesheet" href="/static/styles.css" />
-</head>
-<body>
-  <div class="shell">
-    <header class="top">
-      <div class="brand-block">
-        <p class="brand">SmartRoute AI</p>
-        <h1 class="page-title">Chat</h1>
-        <p class="page-sub">Ask FAQs or start a sales conversation. Unsupported questions open a support case.</p>
-      </div>
-      <nav class="nav" aria-label="Primary">
-        <a href="/ui" data-nav="/ui">Chat</a>
-        <a href="/cases" data-nav="/cases">Cases</a>
-        <a href="/knowledge" data-nav="/knowledge">Knowledge</a>
-        <a href="/admin" data-nav="/admin">Admin</a>
-        <span id="providerBadge" class="badge">provider…</span>
-      </nav>
-    </header>
+<!DOCTYPE html> <!-- Tells the browser this is an HTML5 page -->
+<html lang="en"> <!-- Root element; the page language is English -->
+<head> <!-- Start of the head (information about the page, not shown on it) -->
+  <meta charset="utf-8" /> <!-- Use the UTF-8 character set so symbols display correctly -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" /> <!-- Make the page scale properly on phones -->
+  <title>SmartRoute AI — Session</title> <!-- Text shown in the browser tab -->
+  <link rel="stylesheet" href="/static/styles.css" /> <!-- Load the shared stylesheet that styles every page -->
+</head> <!-- End of the head -->
+<body class="page-chat"> <!-- Start of the visible page; "page-chat" switches on the full-screen chat layout -->
+  <div class="shell"> <!-- Main page wrapper (width and padding) -->
+    <header class="top"> <!-- Page header with the title and the navigation -->
+      <div class="brand-block"> <!-- Block holding the brand and page title -->
+        <p class="brand">SmartRoute AI</p> <!-- Brand name; app.js replaces it with the logo link -->
+        <h1 class="page-title">Session</h1> <!-- Page heading: Session -->
+        <p class="page-sub">Ask FAQs or start a sales conversation. Unsupported questions open a support case.</p> <!-- One-line description of the page -->
+      </div> <!-- End of the title block -->
+      <nav class="nav" aria-label="Primary"> <!-- Navigation menu (shown as the left sidebar) -->
+        <a href="/ui" data-nav="/ui">New session</a> <!-- Link to the chat page -->
+        <a href="/cases" data-nav="/cases">Cases</a> <!-- Link to the Cases page -->
+        <a href="/knowledge" data-nav="/knowledge">Knowledge</a> <!-- Link to the Knowledge page -->
+        <span id="providerBadge" class="badge">provider…</span> <!-- Badge that shows which AI provider is active (filled by JavaScript) -->
+      </nav> <!-- End of the navigation -->
+    </header> <!-- End of the header -->
 
-    <main class="chat-layout">
-      <section class="chat-stage" aria-label="Conversation">
-        <div id="thread" class="chat-stream" aria-live="polite">
-          <div class="bubble-card assistant">
-            <div class="bubble-meta"><span>SmartRoute</span></div>
-            <p class="msg-body">Hi — ask about passwords, billing, or inviting teammates. If I cannot answer from approved FAQs, I’ll open a support case.</p>
-          </div>
-        </div>
+    <main class="chat-layout"> <!-- Main chat area -->
+      <section class="chat-stage is-empty" id="chatStage" aria-label="Conversation"> <!-- Chat stage; "is-empty" shows the welcome layout until the first message -->
+        <div id="thread" class="chat-stream" aria-live="polite"></div> <!-- Container where the conversation bubbles are added -->
 
-        <div class="chat-composer">
-          <div id="errorBanner" class="error-banner" hidden></div>
-          <div class="starters" role="group" aria-label="Starter questions">
-            <button type="button" class="starter" data-q="How do I reset my password?">Reset password</button>
-            <button type="button" class="starter" data-q="How do I enable two-factor authentication?">Enable 2FA</button>
-            <button type="button" class="starter" data-q="How do I download an invoice?">Download invoice</button>
-            <button type="button" class="starter" data-q="Can an admin reset passwords for everyone in bulk?">Bulk password reset</button>
-            <button type="button" class="starter" data-q="Book a demo for our team">Book a demo</button>
-          </div>
+        <div class="chat-empty" id="chatEmpty"> <!-- Welcome content shown before the first message -->
+          <div class="chat-hero" id="chatHero"> <!-- Hero block with the logo and greeting -->
+            <div class="spark" aria-hidden="true"></div> <!-- Placeholder where the animated logo is inserted -->
+            <h2 class="hero-title"><span id="greeting">Good afternoon.</span> What's on your mind?</h2> <!-- Greeting heading; the time-of-day word is filled by JavaScript -->
+          </div> <!-- End of the hero block -->
 
-          <form id="chatForm">
-            <label class="sr-only" for="message">Message</label>
-            <div class="composer-row">
-              <textarea id="message" rows="3" required placeholder="Ask a question…"></textarea>
-              <button id="sendBtn" class="btn btn-primary" type="submit">Send</button>
-            </div>
+          <div class="chat-composer" id="composerWrap"> <!-- Wrapper around the message box (moved to the bottom after the first message) -->
+            <div id="errorBanner" class="error-banner" hidden></div> <!-- Red banner for error messages (hidden until needed) -->
+            <form id="chatForm"> <!-- Chat form; submitting it sends the message -->
+              <div class="composer-card"> <!-- Rounded card that holds the message box and buttons -->
+                <label class="sr-only" for="message">Message</label> <!-- Hidden label so screen readers can name the message box -->
+                <div class="composer-main"> <!-- Row holding the icon and the text box -->
+                  <span class="composer-spark" aria-hidden="true"></span> <!-- Decorative sparkle icon -->
+                  <textarea id="message" rows="3" required placeholder="Ask about passwords, billing, or book a demo with our team…"></textarea> <!-- Text box where the visitor types the message -->
+                </div> <!-- End of the text row -->
+                <div class="composer-bar"> <!-- Bottom row of the card -->
+                  <details class="sales-disclosure"> <!-- Collapsible section for optional sales details -->
+                    <summary>Sales details</summary> <!-- Clickable heading that opens the section -->
+                    <div class="sales-fields" aria-label="Optional sales fields"> <!-- Container for the sales fields -->
+                      <label>Budget <!-- Budget field -->
+                        <input id="budget" type="number" min="1" inputmode="numeric" placeholder="optional" /> <!-- Number box for the budget -->
+                      </label> <!-- End of the budget field -->
+                      <label>Company size <!-- Company size field -->
+                        <input id="company_size" type="number" min="1" inputmode="numeric" placeholder="optional" /> <!-- Number box for the company size -->
+                      </label> <!-- End of the company size field -->
+                      <label>Urgency <!-- Urgency field -->
+                        <input id="urgency" type="text" placeholder="optional" /> <!-- Text box for how urgent the request is -->
+                      </label> <!-- End of the urgency field -->
+                      <label>Contact email <!-- Contact email field -->
+                        <input id="contact" type="email" placeholder="optional" autocomplete="email" /> <!-- Email box for contact details -->
+                      </label> <!-- End of the contact field -->
+                    </div> <!-- End of the sales fields -->
+                  </details> <!-- End of the collapsible section -->
+                  <button id="sendBtn" class="send-btn" type="submit" aria-label="Send message"><span class="sr-only">Send</span></button> <!-- Round send button -->
+                </div> <!-- End of the bottom row -->
+              </div> <!-- End of the message card -->
+              <input type="hidden" id="case_id" /> <!-- Hidden field remembering the current case id -->
+              <p id="pendingNote" class="pending-note" hidden>Sending…</p> <!-- "Sending…" note shown while waiting for the reply -->
+            </form> <!-- End of the chat form -->
+            <p class="disclaimer">Enter to send · Shift+Enter for a new line · SmartRoute can make mistakes. Open questions become <a href="/cases">cases</a>.</p> <!-- Small hint about keys and cases -->
+          </div> <!-- End of the message box wrapper -->
 
-            <details class="sales-disclosure">
-              <summary>Optional sales fields</summary>
-              <div class="sales-fields" aria-label="Optional sales fields">
-                <label>Budget
-                  <input id="budget" type="number" min="1" inputmode="numeric" placeholder="optional" />
-                </label>
-                <label>Company size
-                  <input id="company_size" type="number" min="1" inputmode="numeric" placeholder="optional" />
-                </label>
-                <label>Urgency
-                  <input id="urgency" type="text" placeholder="optional" />
-                </label>
-                <label>Contact email
-                  <input id="contact" type="email" placeholder="optional" autocomplete="email" />
-                </label>
-              </div>
-            </details>
-            <input type="hidden" id="case_id" />
-            <p id="pendingNote" class="pending-note" hidden>Sending…</p>
-          </form>
-        </div>
-      </section>
-    </main>
-  </div>
+          <div id="starters" class="chips-block"> <!-- Suggested questions block (hidden after the first message) -->
+            <div class="chips" role="group" aria-label="Quick questions"> <!-- Row of quick question chips -->
+              <button type="button" class="chip" data-q="What is your refund policy?">Refund policy</button> <!-- Chip: refund policy question -->
+              <button type="button" class="chip" data-q="How do I update my account email?">Update my email</button> <!-- Chip: update my email question -->
+              <button type="button" class="chip" data-q="I did not get the password reset email">Missing reset email</button> <!-- Chip: missing reset email question -->
+              <button type="button" class="chip" data-q="How do I enable two-factor authentication?">Enable 2FA</button> <!-- Chip: two-factor authentication question -->
+            </div> <!-- End of the chips row -->
+            <div class="topic-cards" role="group" aria-label="Suggested topics"> <!-- Row of four topic cards -->
+              <button type="button" class="topic-card" data-q="How do I reset my password?"><span class="topic-icon" aria-hidden="true"></span><span class="topic-title">Account access</span><span class="topic-desc">Reset passwords, recover your account and get back in quickly.</span></button> <!-- Card: account access question -->
+              <button type="button" class="topic-card" data-q="How do I download an invoice?"><span class="topic-icon" aria-hidden="true"></span><span class="topic-title">Billing & invoices</span><span class="topic-desc">Find billing history and download past invoices as PDFs.</span></button> <!-- Card: billing and invoices question -->
+              <button type="button" class="topic-card" data-q="Can an admin reset passwords for everyone in bulk?"><span class="topic-icon" aria-hidden="true"></span><span class="topic-title">Reach a person</span><span class="topic-desc">Ask something outside our FAQs and it becomes a tracked support case.</span></button> <!-- Card: ask a person (becomes a support case) -->
+              <button type="button" class="topic-card" data-q="Book a demo for our team"><span class="topic-icon" aria-hidden="true"></span><span class="topic-title">Talk to sales</span><span class="topic-desc">Book a demo. We'll ask about budget, team size and timing.</span></button> <!-- Card: talk to sales -->
+            </div> <!-- End of the topic cards -->
+          </div> <!-- End of the suggestions block -->
+        </div> <!-- End of the welcome content -->
+      </section> <!-- End of the chat stage -->
+    </main> <!-- End of the main chat area -->
+  </div> <!-- End of the page wrapper -->
 
-  <script src="/static/app.js"></script>
-  <script src="/static/customer.js"></script>
-</body>
-</html>
+  <script src="/static/app.js"></script> <!-- Load the shared helper functions -->
+  <script src="/static/customer.js"></script> <!-- Load this page's chat logic -->
+</body> <!-- End of the visible page -->
+</html> <!-- End of the HTML document -->
