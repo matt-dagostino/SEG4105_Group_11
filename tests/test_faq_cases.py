@@ -38,6 +38,11 @@ class FaqRetrievalTestCase(unittest.TestCase):
             self.assertIsNotNone(faq, message)
             self.assertEqual(faq.faq_id, "F02", message)
 
+    def test_misspelled_forgot_password_still_matches(self) -> None:
+        faq = match_faq("WHAT DO I DO IF I FOROGT MY PASSWORD", self.faqs)
+        self.assertIsNotNone(faq)
+        self.assertEqual(faq.faq_id, "F02")
+
     def test_bulk_reset_does_not_match_individual_faq(self) -> None:
         faq = match_faq(
             "Can an admin reset passwords for everyone in bulk?",
@@ -63,6 +68,66 @@ class AnswerOrCaseTestCase(unittest.TestCase):
     def tearDown(self) -> None:
         self.conn.close()
         self._tmpdir.cleanup()
+
+    def test_password_question_during_sales_is_not_a_budget_reply(self) -> None:
+        sales = submit_turn(self.conn, self.faqs, "Book a demo for our team")
+        self.assertEqual(sales.status, "qualifying")
+        answer = submit_turn(
+            self.conn,
+            self.faqs,
+            "WHAT DO I DO IF I FOROGT MY PASSWORD",
+            case_id=sales.case_id,
+        )
+        self.assertEqual(answer.faq_id, "F02")
+        self.assertIn("Forgot password", answer.reply)
+        self.assertNotIn("budget", answer.reply.lower())
+        follow = submit_turn(self.conn, self.faqs, "budget 25000", case_id=sales.case_id)
+        self.assertEqual(follow.case_id, sales.case_id)
+        self.assertEqual(follow.status, "qualifying")
+
+    def test_demo_request_does_not_replace_support_case(self) -> None:
+        support = submit_turn(
+            self.conn,
+            self.faqs,
+            "Can an admin reset passwords for everyone in bulk?",
+        )
+        demo = submit_turn(
+            self.conn,
+            self.faqs,
+            "Book a demo for our team",
+            case_id=support.case_id,
+        )
+        self.assertEqual(demo.status, "qualifying")
+        self.assertNotEqual(demo.case_id, support.case_id)
+        detail = get_case_detail(self.conn, support.case_id)
+        self.assertEqual(detail["intent"], "support")
+
+    def test_password_and_purchase_stay_different(self) -> None:
+        reset = submit_turn(self.conn, self.faqs, "How do I reset my password?")
+        self.assertEqual(reset.status, "answered")
+        self.assertIn("Forgot password", reset.reply)
+        self.assertIn("Source: Reset your password", reset.reply)
+        self.assertIsNone(reset.case_id)
+
+        purchase = submit_turn(
+            self.conn,
+            self.faqs,
+            "I have a question about purchasing a product",
+        )
+        self.assertEqual(purchase.intent, "sales")
+        self.assertEqual(purchase.status, "qualifying")
+        self.assertIn("sales", purchase.reply.lower())
+        self.assertIn("budget", purchase.reply.lower())
+
+        again = submit_turn(
+            self.conn,
+            self.faqs,
+            "What do I do if I forgot my password?",
+            case_id=purchase.case_id,
+        )
+        self.assertIn("Forgot password", again.reply)
+        self.assertIn("Source: Reset your password", again.reply)
+        self.assertNotIn("budget", again.reply.lower())
 
     def test_faq_answer_has_source_and_no_case(self) -> None:
         result = submit_turn(self.conn, self.faqs, "How do I reset my password?")

@@ -12,6 +12,96 @@ def _normalize(text: str) -> str:
     return " ".join((text or "").lower().split())
 
 
+_STOPWORDS = {
+    "a",
+    "an",
+    "the",
+    "to",
+    "of",
+    "for",
+    "and",
+    "or",
+    "my",
+    "your",
+    "you",
+    "i",
+    "do",
+    "how",
+    "can",
+    "what",
+    "if",
+    "is",
+    "on",
+    "in",
+    "it",
+}
+
+
+def _damerau(left: str, right: str) -> int:
+    if left == right:
+        return 0
+    rows = len(left) + 1
+    cols = len(right) + 1
+    dp = [[0] * cols for _ in range(rows)]
+    for i in range(rows):
+        dp[i][0] = i
+    for j in range(cols):
+        dp[0][j] = j
+    for i in range(1, rows):
+        for j in range(1, cols):
+            cost = 0 if left[i - 1] == right[j - 1] else 1
+            dp[i][j] = min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)
+            if (
+                i > 1
+                and j > 1
+                and left[i - 1] == right[j - 2]
+                and left[i - 2] == right[j - 1]
+            ):
+                dp[i][j] = min(dp[i][j], dp[i - 2][j - 2] + 1)
+    return dp[-1][-1]
+
+
+def _tokens_close(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    if abs(len(left) - len(right)) > 2:
+        return False
+    limit = 1 if min(len(left), len(right)) < 5 else 2
+    return _damerau(left, right) <= limit
+
+
+def _content_tokens(phrase: str) -> list[str]:
+    return [token for token in phrase.split() if token not in _STOPWORDS and len(token) > 2]
+
+
+def _fuzzy_phrase(phrase: str, message_tokens: list[str]) -> bool:
+    """Approved words appear in order, allowing a small typo in each word.
+
+    Order matters so "password reset" does not count as "reset my password".
+    """
+    needed = _content_tokens(phrase)
+    if len(needed) < 2:
+        return False
+    start = 0
+    first = None
+    last = None
+    for token in needed:
+        found = None
+        for index in range(start, len(message_tokens)):
+            if _tokens_close(token, message_tokens[index]):
+                found = index
+                break
+        if found is None:
+            return False
+        if first is None:
+            first = found
+        last = found
+        start = found + 1
+    # Keep the words close together. "reset ... employee passwords" is not
+    # the approved phrase "reset my password".
+    return last is not None and first is not None and (last - first + 1) <= len(needed) + 1
+
+
 def match_faq(message: str, faqs: Iterable[FaqEntry]) -> Optional[FaqEntry]:
     """
     Match approved FAQ phrases/paraphrases.
@@ -44,6 +134,9 @@ def match_faq(message: str, faqs: Iterable[FaqEntry]) -> Optional[FaqEntry]:
             if len(phrase.split()) < 2:
                 continue
             if phrase in normalized and len(phrase) > best_len:
+                best = faq
+                best_len = len(phrase)
+            elif best is None and _fuzzy_phrase(phrase, normalized.split()):
                 best = faq
                 best_len = len(phrase)
 

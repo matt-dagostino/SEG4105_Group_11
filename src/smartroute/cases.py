@@ -8,8 +8,9 @@ lead_profile, receipts and overrides.
 from __future__ import annotations
 
 import sqlite3
+import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
@@ -244,7 +245,9 @@ def _record_receipt(conn: sqlite3.Connection, receipt: RemoteReceipt) -> None:
             receipt.remote_id,
             receipt.status,
             receipt.attempt,
-            receipt.detail,
+            receipt.detail
+        if receipt.handoff_ms is None
+        else f"{receipt.detail} handoff_ms={receipt.handoff_ms}".strip(),
             _now(),
         ),
     )
@@ -410,8 +413,43 @@ def submit_turn(
             (requested_id,),
         ).fetchone()
 
+    if faq is not None and existing and existing["intent"] == "sales":
+        # Side question during qualification. Answer it and keep the same sales case.
+        source_title = faq.title or faq.faq_id
+        reply = f"{faq.answer}\n\nSource: {source_title}"
+        _add_turn(conn, requested_id, "customer", text)
+        _add_turn(conn, requested_id, "assistant", reply)
+        conn.commit()
+        return TurnResult(
+            case_id=requested_id,
+            intent="support",
+            status="answered",
+            reply=reply,
+            faq_id=faq.faq_id,
+            source=source_title,
+            destination=None,
+            provider_mode=classification.provider_mode,
+            routing_reason="grounded_faq",
+        )
+
     if existing and existing["intent"] == "sales" and faq is None:
-        intent: Intent = "sales"
+        if classification.intent == "support":
+            # A support question is not the missing budget. Leave this sales case alone.
+            requested_id = None
+            existing = None
+            intent = "support"
+        else:
+            intent = "sales"
+    elif (
+        existing
+        and existing["intent"] == "support"
+        and faq is None
+        and classification.intent == "sales"
+    ):
+        # A demo request does not replace the open support case.
+        requested_id = None
+        existing = None
+        intent = "sales"
     elif classification.direct_reply and faq is None:
         # General conversation. Do not open another review case.
         return TurnResult(
@@ -485,6 +523,7 @@ def submit_turn(
             ask = _prompt_for(missing[0])
             reply = _customer_reply(
                 "Thanks — I can connect you with sales once qualification is complete. " + ask,
+                "sales",
                 ask,
             )
             _add_turn(conn, inquiry_id, "assistant", reply)
@@ -568,6 +607,9 @@ def submit_turn(
         reused = requested_id or _find_open_support_case(conn, fingerprint)
         inquiry_id = reused or _next_support_case_id(conn)
         reason = "unsupported_faq_no_approved_answer"
+        sales_flag = isinstance(lead.budget, int) and lead.budget > 0
+        if sales_flag:
+            reason = "unsupported_faq_high_value_buyer"
         try:
             _ensure_inquiry(conn, inquiry_id, "support", None)
             _add_turn(conn, inquiry_id, "customer", text)
@@ -598,17 +640,26 @@ def submit_turn(
                     routing_reason=reason,
                 )
             _set_dispatch(conn, inquiry_id, destination)
+            flag = (
+                " A budget was included, so sales has been flagged for manual review."
+                if sales_flag
+                else ""
+            )
             if reused:
                 reply = _customer_reply(
                     f"I still don't have an approved FAQ answer for that. "
-                    f"Your existing case {inquiry_id} remains open with our support team.",
+                    f"Your existing case {inquiry_id} remains open with our support team."
+                    + flag,
                     inquiry_id,
+                    "sales has been flagged" if sales_flag else "",
                 )
             else:
                 reply = _customer_reply(
                     "I couldn't find an approved answer for that. "
-                    f"I've opened case {inquiry_id} for our support team.",
+                    f"I've opened case {inquiry_id} for our support team."
+                    + flag,
                     inquiry_id,
+                    "sales has been flagged" if sales_flag else "",
                 )
             _add_turn(conn, inquiry_id, "assistant", reply)
             _upsert_case_state(
@@ -698,6 +749,7 @@ def _receipt_dict(receipt: RemoteReceipt) -> dict[str, Any]:
         "remote_id": receipt.remote_id,
         "attempt": receipt.attempt,
         "detail": receipt.detail,
+        "handoff_ms": receipt.handoff_ms,
     }
 
 
@@ -709,22 +761,32 @@ def _dispatch_with_retry(
     *,
     simulate_lost_ack: bool,
 ) -> RemoteReceipt:
-    first = dispatch_remote(
-        inquiry_id,
-        destination,
-        payload,
-        attempt=1,
-        simulate_lost_ack=simulate_lost_ack,
+    started = time.perf_counter()
+
+    def stamp(receipt: RemoteReceipt) -> RemoteReceipt:
+        elapsed = max(0, int((time.perf_counter() - started) * 1000))
+        return replace(receipt, handoff_ms=elapsed)
+
+    first = stamp(
+        dispatch_remote(
+            inquiry_id,
+            destination,
+            payload,
+            attempt=1,
+            simulate_lost_ack=simulate_lost_ack,
+        )
     )
     _record_receipt(conn, first)
     if first.acknowledged:
         return first
-    second = dispatch_remote(
-        inquiry_id,
-        destination,
-        payload,
-        attempt=2,
-        simulate_lost_ack=False,
+    second = stamp(
+        dispatch_remote(
+            inquiry_id,
+            destination,
+            payload,
+            attempt=2,
+            simulate_lost_ack=False,
+        )
     )
     _record_receipt(conn, second)
     return second
@@ -787,7 +849,7 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
         ),
         "",
     )
-    latest_receipt = dict(receipts[-1]) if receipts else None
+    latest_receipt = _receipt_from_row(receipts[-1]) if receipts else None
     override_rows = []
     for item in overrides:
         entry = dict(item)
@@ -824,13 +886,24 @@ def get_case_detail(conn: sqlite3.Connection, inquiry_id: str) -> Optional[dict[
         },
         "history": history,
         "receipt": latest_receipt,
-        "receipts": [dict(item) for item in receipts],
+        "receipts": [_receipt_from_row(item) for item in receipts],
         "overrides": override_rows,
     }
 
 
 TERMINAL_CASE_STATUSES = frozenset({"answered", "resolved", "completed"})
 ADMIN_SETTABLE_STATUSES = frozenset({"resolved", "completed"})
+
+
+def _receipt_from_row(row: sqlite3.Row) -> dict[str, Any]:
+    item = dict(row)
+    detail = str(item.get("detail") or "")
+    marker = "handoff_ms="
+    if marker in detail:
+        raw = detail.rsplit(marker, 1)[-1].split()[0]
+        if raw.isdigit():
+            item["handoff_ms"] = int(raw)
+    return item
 
 
 def list_cases(
